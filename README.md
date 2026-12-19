@@ -124,3 +124,11 @@ Sem hitelesítő adatot, sem éles API-hívást nem végez. A munkamenet és
 módosítások újratöltéskor elvesznek. Ez kezelőfelületi próba, nem valódi
 hitelesítés vagy RLS-biztonsági teszt. Normál build esetén a Supabase-integráció
 változatlanul megmarad. A preview ágat nem szabad éles telepítésre használni.
+
+### Tartós demó
+A persistent-demo előnézet ugyanazokat a szimulált tesztszerepeket használja,
+de a mintaadatokat a kizárólag tulajdonosi hozzáférésű Site saját D1
+adatbázisa menti. Külön tesztarchitektúra, nem éles Supabase-hitelesítés.
+A böngésző nem tárol valódi jelszavakat. A tárolási API a Site hitelesített
+felhasználói azonosítójához köti a mentett állapotot, és verzióellenőrzéssel
+akadályozza meg a párhuzamos átírást.

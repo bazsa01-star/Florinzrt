@@ -1,4 +1,4 @@
-// Demo-only client: no network requests, no real credentials, no persistent data.
+// Demo-only client: same-origin durable sandbox, no real credentials or Supabase requests.
 // Vite aliases this module on the dedicated demo build; never use it for production.
 const date = new Date().toISOString();
 const profile = (id: string, username: string, full_name: string) => ({ id, username, full_name, created_at: date });
@@ -23,6 +23,51 @@ const db: Record<string, any[]> = {
   clothing_requests:[{id:'c1',user_id:'demo-worker',clothing_type_id:'t1',clothing_size_id:'s2',quantity:2,notes:'Mintaigény',status:'fuggo',created_at:date}],
   comments:[{id:'m1',user_id:'demo-admin',idea_id:'i1',content:'Köszönjük a mintaötletet!',created_at:date}],
 };
+const seed = structuredClone(db);
+let revision = 0;
+let loaded = false;
+let queue: Promise<unknown> = Promise.resolve();
+function replaceState(state: Record<string, any[]>) {
+  for (const key of Object.keys(db)) db[key] = structuredClone(state[key] ?? seed[key]);
+}
+async function loadState() {
+  const response = await fetch('/api/demo-state', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) throw new Error('A mentett tesztadatok nem tölthetők be.');
+  const data = await response.json();
+  if (!Number.isSafeInteger(data.revision)) throw new Error('Érvénytelen tesztadat-válasz.');
+  replaceState(data.state ?? seed);
+  revision = data.revision;
+  loaded = true;
+}
+async function mutate(action: () => any) {
+  const job = queue.then(async () => {
+    if (!loaded || !session) return failure('A mentéshez előbb válassz tesztfiókot.');
+    const before = structuredClone(db);
+    try {
+      const value = action();
+      if (value.error) { replaceState(before); return value; }
+      const response = await fetch('/api/demo-state', {
+        method: 'PUT', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision, state: db }),
+      });
+      if (response.status === 409) {
+        replaceState(before);
+        await loadState();
+        return failure('A tesztadatok egy másik ablakban változtak. Frissült az adatállapot; ismételd meg a műveletet.');
+      }
+      if (!response.ok) throw new Error('A tesztadatok mentése sikertelen.');
+      const saved = await response.json();
+      revision = saved.revision;
+      return value;
+    } catch (error) {
+      replaceState(before);
+      return failure(error instanceof Error ? error.message : 'Mentési hiba.');
+    }
+  });
+  queue = job.then(() => undefined, () => undefined);
+  return job;
+}
 let session: any = null;
 const listeners = new Set<(event:string,session:any)=>void>();
 const roles = () => db.user_roles.filter(r=>r.user_id===session?.user?.id).map(r=>r.role);
@@ -70,6 +115,9 @@ class Query {
   delete(){this.op='delete';return this;}
   then(resolve:any,reject:any){return Promise.resolve().then(()=>this.run()).then(resolve,reject);}
   private run(){
+    return this.op === 'select' ? this.execute() : mutate(() => this.execute());
+  }
+  private execute(){
     if(!session||!db[this.table])return failure('A tesztművelet nem érhető el.');
     const table=this.table, rows=db[table];let found=rows.filter(r=>visible(table,r)&&this.filters.every(f=>f(r)));
     if(this.op!=='select'&&!admin()&&!['ideas','bugs','clothing_requests','comments','bug_departments','idea_departments','profiles'].includes(table))return failure('Nincs demo jogosultság.');
@@ -96,14 +144,21 @@ export const supabase:any={
     async signInWithPassword({email}:any){
       const who=email==='demo-admin@demo.invalid'?'demo-admin':email==='demo-worker@demo.invalid'?'demo-worker':null;
       if(!who)return failure('Válassz tesztfelhasználót.');
+      try {
+        await queue;
+        await loadState();
+      } catch(error) {
+        return failure(error instanceof Error ? error.message : 'A tesztadatok nem érhetők el.');
+      }
       session={user:{id:who,email},access_token:'demo-only',refresh_token:'demo-only'};
       emit('SIGNED_IN');return result({session,user:session.user});
     },
-    async signOut(){session=null;emit('SIGNED_OUT');return result(null);},
-    async updateUser(){return session?result({user:session.user}):failure('Nincs munkamenet.');}
+    async signOut(){await queue;session=null;loaded=false;emit('SIGNED_OUT');return result(null);},
+    async updateUser(){return failure('A szimulált tesztfiókokhoz nincs valódi jelszó.');}
   },
   from(table:string){return new Query(table);},
   async rpc(name:string,args:any){
+    return mutate(() => {
     if(!session)return failure('Nincs demo munkamenet.');
     if(name==='submit_idea'){
       const newId=id();
@@ -116,8 +171,10 @@ export const supabase:any={
       assignments(args._user_id,args._roles,args._departments);return result(null);
     }
     return failure('A demo művelet nem engedélyezett.');
+    });
   },
   functions:{async invoke(name:string,{body}:any){
+    return mutate(() => {
     if(!admin())return failure('Csak demo adminisztrátor.');
     if(name==='create-user'){
       const userId=id();db.profiles.push(profile(userId,body.username,body.username));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
@@ -127,9 +184,10 @@ export const supabase:any={
       if(body.username)p.username=body.username;return result({success:true});
     }
     if(name==='delete-user'){
-      if(body.userId===session.user.id)return failure('Az aktív demo fiók nem törölhető.');
+      if(['demo-admin','demo-worker'].includes(body.userId))return failure('A két beépített tesztfiók nem törölhető.');
       db.profiles=db.profiles.filter(x=>x.id!==body.userId);db.user_roles=db.user_roles.filter(x=>x.user_id!==body.userId);db.user_departments=db.user_departments.filter(x=>x.user_id!==body.userId);return result({success:true});
     }
     return failure('Nem elérhető tesztművelet.');
+    });
   }}
 };

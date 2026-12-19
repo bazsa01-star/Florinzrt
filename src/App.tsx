@@ -59,7 +59,7 @@ function AppRoutes() {
     <div className="flex min-h-screen w-full">
       <Sidebar />
       <main className="flex-1 lg:ml-64 p-4 lg:p-8 pt-20 lg:pt-8 bg-gradient-to-br from-background via-background to-primary/5">
-        {import.meta.env.MODE === "demo" && <div role="status" className="mb-5 rounded-lg border border-amber-500/60 bg-amber-500/10 px-4 py-3 text-sm text-foreground">TESZTFELÜLET · szimulált adatok, nincs kapcsolat az éles rendszerrel</div>}
+        {import.meta.env.MODE === "demo" && <div role="status" className="mb-5 rounded-lg border border-amber-500/60 bg-amber-500/10 px-4 py-3 text-sm text-foreground">TESZTFELÜLET · tartósan mentett mintaadatok, nincs kapcsolat a Supabase rendszerrel</div>}
         <Routes>
           <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/otletek" element={<ProtectedRoute><Ideas /></ProtectedRoute>} />

@@ -2,7 +2,7 @@ name: Isolated interactive demo
 on:
   push:
     branches:
-      - preview/isolated-demo
+      - preview/persistent-demo
 permissions:
   contents: read
 jobs:

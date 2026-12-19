@@ -37,7 +37,7 @@ export default function Login() {
           <CardContent className="space-y-3">
             <Button className="w-full" onClick={() => enter('admin')}>Belépés tesztadminisztrátorként</Button>
             <Button className="w-full" variant="outline" onClick={() => enter('worker')}>Belépés tesztdolgozóként</Button>
-            <p className="text-sm text-muted-foreground">A módosítások csak erre a böngészős munkamenetre érvényesek; újratöltéskor visszaállnak a mintaadatok.</p>
+            <p className="text-sm text-muted-foreground">A tesztadatok a privát Site adatbázisában mentődnek. Ne adj meg valódi céges adatot vagy jelszót.</p>
           </CardContent>
         </Card>
       </div>
