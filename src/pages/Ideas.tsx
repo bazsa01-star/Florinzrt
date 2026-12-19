@@ -1,3 +1,4 @@
+import { useConfirmAction } from '@/hooks/use-confirm-action';
 import { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ interface Idea {
 }
 
 export default function Ideas() {
+  const { confirmAction, confirmation } = useConfirmAction();
   const { user, hasRole } = useAuth();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -83,10 +85,10 @@ export default function Ideas() {
         profiles:user_id(username, full_name),
         idea_departments(departments(name), department_id)
       `)
-      .neq('status', 'archivalva')
       .order('created_at', { ascending: false });
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) { toast.error(error.message); return; }
     
     if (data) {
       // Filter based on role
@@ -155,7 +157,7 @@ export default function Ideas() {
     const { error } = await supabase
       .from('ideas')
       .update({ status: status as any })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a státusz frissítésekor: ' + error.message);
@@ -169,17 +171,17 @@ export default function Ideas() {
   };
 
   const archiveIdea = async (id: string) => {
-    if (!confirm('Biztosan archiválni szeretnéd ezt az ötletet?')) return;
+    if (!await confirmAction('Biztosan archiválni szeretnéd ezt az ötletet?')) return;
 
     const { error } = await supabase
       .from('ideas')
       .update({ status: 'archivalva' as any })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba az archiválás során: ' + error.message);
     } else {
-      toast.success('Ötlet archiválva!');
+      toast.success('Ötlet archiválva! Az Archiválva szűrőben megtalálható.');
       fetchIdeas();
       setDialogOpen(false);
       setSelectedIdea(null);
@@ -205,9 +207,9 @@ export default function Ideas() {
   };
 
   const deleteIdea = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd ezt az ötletet?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd ezt az ötletet?')) return;
 
-    const { error } = await supabase.from('ideas').delete().eq('id', id);
+    const { error } = await supabase.from('ideas').delete().eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a törlés során: ' + error.message);
@@ -253,12 +255,13 @@ export default function Ideas() {
     const matchesSearch =
       idea.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       idea.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || idea.status === statusFilter;
+    const matchesStatus = (statusFilter === 'all' ? idea.status !== 'archivalva' : idea.status === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
   return (
     <div>
+      {confirmation}
       <PageHeader
         title="Ötletláda"
         subtitle="Küldj be ötleteket a vállalat fejlesztéséhez"
@@ -361,7 +364,8 @@ export default function Ideas() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Összes</SelectItem>
+                    <SelectItem value="all">Aktív elemek</SelectItem>
+                    <SelectItem value="archivalva">Archiválva</SelectItem>
                     <SelectItem value="bekuldve">Beküldve</SelectItem>
                     <SelectItem value="fuggo">Függő</SelectItem>
                     <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -396,7 +400,7 @@ export default function Ideas() {
                         <div className="flex gap-1 mt-2 flex-wrap">
                           {idea.idea_departments.map((dept, idx) => (
                             <Badge key={idx} variant="outline" className="text-xs">
-                              {dept.departments.name}
+                              {dept.departments?.name ?? 'Törölt osztály'}
                             </Badge>
                           ))}
                         </div>
@@ -440,7 +444,7 @@ export default function Ideas() {
               <div className="flex gap-2 flex-wrap">
                 {selectedIdea.idea_departments.map((dept, idx) => (
                   <Badge key={idx} variant="outline">
-                    {dept.departments.name}
+                    {dept.departments?.name ?? 'Törölt osztály'}
                   </Badge>
                 ))}
               </div>
@@ -450,12 +454,13 @@ export default function Ideas() {
               <div className="flex gap-2 items-center flex-wrap">
                 {(hasRole('osztalyvezeto') || hasRole('admin')) && (
                   <>
-                    <Label>Státusz:</Label>
+                    {selectedIdea.status === 'archivalva' ? <Label>Visszaállítás státusza:</Label> : <Label>Státusz:</Label>}
                     <Select value={selectedIdea.status} onValueChange={(value) => changeStatus(selectedIdea.id, value)}>
                       <SelectTrigger className="w-40 lg:w-48">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="archivalva" disabled>Archiválva</SelectItem>
                         <SelectItem value="bekuldve">Beküldve</SelectItem>
                         <SelectItem value="fuggo">Függő</SelectItem>
                         <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -463,9 +468,9 @@ export default function Ideas() {
                         <SelectItem value="elutasitva">Elutasítva</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button variant="outline" onClick={() => archiveIdea(selectedIdea.id)}>
+                    {selectedIdea.status !== 'archivalva' && <Button variant="outline" onClick={() => archiveIdea(selectedIdea.id)}>
                       <Archive className="h-4 w-4 mr-2" /> Archiválás
-                    </Button>
+                    </Button>}
                   </>
                 )}
                 {(hasRole('admin') || selectedIdea.user_id === user?.id) && (
@@ -490,7 +495,7 @@ export default function Ideas() {
                     comments.map((comment) => (
                       <Card key={comment.id} className="p-3">
                         <div className="flex justify-between items-start mb-2">
-                          <span className="font-semibold text-sm">{comment.profiles.username}</span>
+                          <span className="font-semibold text-sm">{comment.profiles?.username ?? 'Törölt felhasználó'}</span>
                           <span className="text-xs text-muted-foreground">
                             {new Date(comment.created_at).toLocaleDateString('hu-HU')}
                           </span>

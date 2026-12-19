@@ -1,3 +1,4 @@
+import { useConfirmAction } from '@/hooks/use-confirm-action';
 import { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ interface Comment {
 }
 
 export default function Clothing() {
+  const { confirmAction, confirmation } = useConfirmAction();
   const { user, hasRole } = useAuth();
   const [requests, setRequests] = useState<ClothingRequest[]>([]);
   const [types, setTypes] = useState<ClothingType[]>([]);
@@ -96,14 +98,14 @@ export default function Clothing() {
         clothing_types(name),
         clothing_sizes(name)
       `)
-      .neq('status', 'archivalva')
       .order('created_at', { ascending: false });
 
     if (!canViewAll) {
       query = query.eq('user_id', user.id);
     }
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) { toast.error(error.message); return; }
     if (data) setRequests(data);
   };
 
@@ -136,7 +138,7 @@ export default function Clothing() {
     const { error } = await supabase
       .from('clothing_requests')
       .update({ status: newStatus as any })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a státusz frissítésekor');
@@ -153,23 +155,24 @@ export default function Clothing() {
     const { error } = await supabase
       .from('clothing_requests')
       .update({ status: 'kesz' as const })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a státusz frissítésekor');
     } else {
       toast.success('Igény készre állítva!');
+      if(selectedRequest?.id===id)setSelectedRequest({...selectedRequest,status:'kesz'});
       fetchRequests();
     }
   };
 
   const deleteRequest = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd ezt az igényt?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd ezt az igényt?')) return;
 
     const { error } = await supabase
       .from('clothing_requests')
       .delete()
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a törlés során: ' + error.message);
@@ -182,17 +185,17 @@ export default function Clothing() {
   };
 
   const archiveRequest = async (id: string) => {
-    if (!confirm('Biztosan archiválni szeretnéd ezt az igényt?')) return;
+    if (!await confirmAction('Biztosan archiválni szeretnéd ezt az igényt?')) return;
 
     const { error } = await supabase
       .from('clothing_requests')
       .update({ status: 'archivalva' as const })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
-      toast.error('Hiba az archiválás során');
+      toast.error('Hiba az archiválás során: ' + error.message);
     } else {
-      toast.success('Igény archiválva!');
+      toast.success('Igény archiválva! Az Archiválva szűrőben megtalálható.');
       fetchRequests();
       setDialogOpen(false);
       setSelectedRequest(null);
@@ -218,9 +221,9 @@ export default function Clothing() {
     }
 
     const exportData = data.map(req => ({
-      'Felhasználó': req.profiles.username,
-      'Ruhatípus': req.clothing_types.name,
-      'Méret': req.clothing_sizes.name,
+      'Felhasználó': req.profiles?.username ?? 'Ismeretlen',
+      'Ruhatípus': req.clothing_types?.name ?? 'Ismeretlen',
+      'Méret': req.clothing_sizes?.name ?? 'Ismeretlen',
       'Mennyiség': req.quantity,
       'Megjegyzés': req.notes || '',
       'Státusz': req.status === 'bekuldve' ? 'Beküldve' : 'Folyamatban',
@@ -272,9 +275,9 @@ export default function Clothing() {
 
   const filteredRequests = requests.filter((req) => {
     const matchesSearch =
-      req.clothing_types.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      req.clothing_sizes.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
+      (req.clothing_types?.name ?? 'Ismeretlen').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (req.clothing_sizes?.name ?? 'Ismeretlen').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = (statusFilter === 'all' ? req.status !== 'archivalva' : req.status === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
@@ -304,6 +307,7 @@ export default function Clothing() {
 
   return (
     <div>
+      {confirmation}
       <PageHeader
         title="Munkaruházat"
         subtitle="Igényelj munkaruházati felszerelést"
@@ -396,7 +400,8 @@ export default function Clothing() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Összes</SelectItem>
+                    <SelectItem value="all">Aktív elemek</SelectItem>
+                    <SelectItem value="archivalva">Archiválva</SelectItem>
                     <SelectItem value="bekuldve">Beküldve</SelectItem>
                     <SelectItem value="fuggo">Függő</SelectItem>
                     <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -426,7 +431,7 @@ export default function Clothing() {
                     <div className="flex justify-between items-start">
                       <div className="flex-1 min-w-0">
                         <h4 className="font-semibold mb-2 truncate">
-                          {req.clothing_types.name} - {req.clothing_sizes.name}
+                          {req.clothing_types?.name ?? 'Ismeretlen'} - {req.clothing_sizes?.name ?? 'Ismeretlen'}
                         </h4>
                         <p className="text-xs lg:text-sm text-muted-foreground mb-2">
                           Mennyiség: {req.quantity} db
@@ -441,7 +446,7 @@ export default function Clothing() {
                           <span className="truncate">
                             {new Date(req.created_at).toLocaleDateString('hu-HU')}
                             <span className="mx-1">•</span>
-                            {req.profiles.username}
+                            {req.profiles?.username ?? 'Ismeretlen'}
                           </span>
                         </div>
                       </div>
@@ -477,7 +482,7 @@ export default function Clothing() {
             <div className="space-y-4 lg:space-y-6">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Clock className="h-4 w-4" />
-                {selectedRequest.profiles.username}
+                {selectedRequest.profiles?.username ?? 'Törölt felhasználó'}
                 {' • '}
                 {new Date(selectedRequest.created_at).toLocaleDateString('hu-HU')}
               </div>
@@ -496,7 +501,7 @@ export default function Clothing() {
               <div className="flex gap-2 items-center flex-wrap">
                 {canEditStatus && (
                   <>
-                    <Label>Státusz:</Label>
+                    {selectedRequest.status === 'archivalva' ? <Label>Visszaállítás státusza:</Label> : <Label>Státusz:</Label>}
                     <Select
                       value={selectedRequest.status || 'bekuldve'}
                       onValueChange={(val) => updateStatus(selectedRequest.id, val)}
@@ -505,6 +510,7 @@ export default function Clothing() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="archivalva" disabled>Archiválva</SelectItem>
                         <SelectItem value="bekuldve">Beküldve</SelectItem>
                         <SelectItem value="fuggo">Függő</SelectItem>
                         <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -512,12 +518,12 @@ export default function Clothing() {
                         <SelectItem value="elutasitva">Elutasítva</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button variant="outline" onClick={() => archiveRequest(selectedRequest.id)}>
+                    {selectedRequest.status !== 'archivalva' && <Button variant="outline" onClick={() => archiveRequest(selectedRequest.id)}>
                       <Archive className="h-4 w-4 mr-2" /> Archiválás
-                    </Button>
+                    </Button>}
                   </>
                 )}
-                {!canEditStatus && selectedRequest.user_id === user?.id && (
+                {!canEditStatus && selectedRequest.user_id === user?.id && selectedRequest.status !== 'archivalva' && (
                   <Button onClick={() => markAsReady(selectedRequest.id)}>
                     Készre állítás
                   </Button>
@@ -544,7 +550,7 @@ export default function Clothing() {
                     comments.map((comment) => (
                       <Card key={comment.id} className="p-3">
                         <div className="flex justify-between items-start mb-2">
-                          <span className="font-semibold text-sm">{comment.profiles.username}</span>
+                          <span className="font-semibold text-sm">{comment.profiles?.username ?? 'Törölt felhasználó'}</span>
                           <span className="text-xs text-muted-foreground">
                             {new Date(comment.created_at).toLocaleDateString('hu-HU')}
                           </span>

@@ -1,3 +1,4 @@
+import { useConfirmAction } from '@/hooks/use-confirm-action';
 import { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,7 @@ interface Comment {
 }
 
 export default function Bugs() {
+  const { confirmAction, confirmation } = useConfirmAction();
   const { user, hasRole } = useAuth();
   const [bugs, setBugs] = useState<BugReport[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -83,14 +85,14 @@ export default function Bugs() {
         profiles(username),
         bug_departments(departments(name))
       `)
-      .neq('status', 'archivalva')
       .order('created_at', { ascending: false });
 
     if (!canViewAll) {
       query = query.eq('user_id', user.id);
     }
 
-    const { data } = await query;
+    const { data, error } = await query;
+    if (error) { toast.error(error.message); return; }
     if (data) setBugs(data);
   };
 
@@ -133,7 +135,7 @@ export default function Bugs() {
     const { error } = await supabase
       .from('bugs')
       .update({ status: newStatus as any })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a státusz frissítésekor');
@@ -147,17 +149,17 @@ export default function Bugs() {
   };
 
   const archiveBug = async (id: string) => {
-    if (!confirm('Biztosan archiválni szeretnéd ezt a hibabejelentést?')) return;
+    if (!await confirmAction('Biztosan archiválni szeretnéd ezt a hibabejelentést?')) return;
 
     const { error } = await supabase
       .from('bugs')
       .update({ status: 'archivalva' as const })
-      .eq('id', id);
+      .eq('id', id).select('id').single();
 
     if (error) {
-      toast.error('Hiba az archiválás során');
+      toast.error('Hiba az archiválás során: ' + error.message);
     } else {
-      toast.success('Hibabejelentés archiválva!');
+      toast.success('Hibabejelentés archiválva! Az Archiválva szűrőben megtalálható.');
       fetchBugs();
       setDialogOpen(false);
       setSelectedBug(null);
@@ -165,9 +167,9 @@ export default function Bugs() {
   };
 
   const deleteBug = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd ezt a hibabejelentést?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd ezt a hibabejelentést?')) return;
 
-    const { error } = await supabase.from('bugs').delete().eq('id', id);
+    const { error } = await supabase.from('bugs').delete().eq('id', id).select('id').single();
 
     if (error) {
       toast.error('Hiba a törlés során: ' + error.message);
@@ -217,7 +219,7 @@ export default function Bugs() {
     const matchesSearch =
       bug.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       bug.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || bug.status === statusFilter;
+    const matchesStatus = (statusFilter === 'all' ? bug.status !== 'archivalva' : bug.status === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
@@ -247,6 +249,7 @@ export default function Bugs() {
 
   return (
     <div>
+      {confirmation}
       <PageHeader
         title="Hibabejelentés"
         subtitle="Jelentsd be a felmerülő problémákat"
@@ -330,7 +333,8 @@ export default function Bugs() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Összes</SelectItem>
+                    <SelectItem value="all">Aktív elemek</SelectItem>
+                    <SelectItem value="archivalva">Archiválva</SelectItem>
                     <SelectItem value="bekuldve">Beküldve</SelectItem>
                     <SelectItem value="fuggo">Függő</SelectItem>
                     <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -362,7 +366,7 @@ export default function Bugs() {
                           <span className="truncate">
                             {new Date(bug.created_at).toLocaleDateString('hu-HU')}
                             <span className="mx-1">•</span>
-                            {bug.profiles.username}
+                            {bug.profiles?.username ?? 'Törölt felhasználó'}
                           </span>
                         </div>
                       </div>
@@ -396,7 +400,7 @@ export default function Bugs() {
             <div className="space-y-4 lg:space-y-6">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Clock className="h-4 w-4" />
-                {selectedBug.profiles.username}
+                {selectedBug.profiles?.username ?? 'Törölt felhasználó'}
                 {' • '}
                 {new Date(selectedBug.created_at).toLocaleDateString('hu-HU')}
               </div>
@@ -404,7 +408,7 @@ export default function Bugs() {
               <div className="flex gap-2 flex-wrap">
                 {selectedBug.bug_departments.map((dept, idx) => (
                   <Badge key={idx} variant="outline">
-                    {dept.departments.name}
+                    {dept.departments?.name ?? 'Törölt osztály'}
                   </Badge>
                 ))}
               </div>
@@ -414,7 +418,7 @@ export default function Bugs() {
               <div className="flex gap-2 items-center flex-wrap">
                 {canEditStatus && (
                   <>
-                    <Label>Státusz:</Label>
+                    {selectedBug.status === 'archivalva' ? <Label>Visszaállítás státusza:</Label> : <Label>Státusz:</Label>}
                     <Select 
                       value={selectedBug.status || 'bekuldve'} 
                       onValueChange={(val) => updateStatus(selectedBug.id, val)}
@@ -423,6 +427,7 @@ export default function Bugs() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="archivalva" disabled>Archiválva</SelectItem>
                         <SelectItem value="bekuldve">Beküldve</SelectItem>
                         <SelectItem value="fuggo">Függő</SelectItem>
                         <SelectItem value="folyamatban">Folyamatban</SelectItem>
@@ -430,9 +435,9 @@ export default function Bugs() {
                         <SelectItem value="elutasitva">Elutasítva</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button variant="outline" onClick={() => archiveBug(selectedBug.id)}>
+                    {selectedBug.status !== 'archivalva' && <Button variant="outline" onClick={() => archiveBug(selectedBug.id)}>
                       <Archive className="h-4 w-4 mr-2" /> Archiválás
-                    </Button>
+                    </Button>}
                     <Button variant="destructive" onClick={() => deleteBug(selectedBug.id)}>
                       <Trash2 className="h-4 w-4 mr-2" /> Törlés
                     </Button>
@@ -461,7 +466,7 @@ export default function Bugs() {
                     comments.map((comment) => (
                       <Card key={comment.id} className="p-3">
                         <div className="flex justify-between items-start mb-2">
-                          <span className="font-semibold text-sm">{comment.profiles.username}</span>
+                          <span className="font-semibold text-sm">{comment.profiles?.username ?? 'Törölt felhasználó'}</span>
                           <span className="text-xs text-muted-foreground">
                             {new Date(comment.created_at).toLocaleDateString('hu-HU')}
                           </span>

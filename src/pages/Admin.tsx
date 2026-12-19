@@ -1,3 +1,4 @@
+import { useConfirmAction } from '@/hooks/use-confirm-action';
 import type { Database } from '@/integrations/supabase/types';
 import { useState, useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/Layout/PageHeader';
@@ -39,6 +40,7 @@ interface Department {
 }
 
 export default function Admin() {
+  const { confirmAction, confirmation } = useConfirmAction();
   const { hasRole } = useAuth();
   const [users, setUsers] = useState<Profile[]>([]);
   const [clothingTypes, setClothingTypes] = useState<ClothingType[]>([]);
@@ -204,7 +206,7 @@ export default function Admin() {
   };
 
   const deleteUser = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd ezt a felhasználót?')) return;
+    if (!await confirmAction('Biztosan törlöd a felhasználót? A hibabejelentései, ruhaigényei és kommentjei is törlődnek; az ötletei megmaradnak név nélkül.')) return;
 
     try {
       const { data, error } = await supabase.functions.invoke('delete-user', {
@@ -320,9 +322,9 @@ export default function Admin() {
   };
 
   const deleteClothingType = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd?')) return;
     
-    const { error } = await supabase.from('clothing_types').delete().eq('id', id);
+    const { error } = await supabase.from('clothing_types').delete().eq('id', id).select('id').single();
     if (error) {
       toast.error('Hiba: ' + error.message);
     } else {
@@ -363,9 +365,9 @@ export default function Admin() {
   };
 
   const deleteClothingSize = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd?')) return;
     
-    const { error } = await supabase.from('clothing_sizes').delete().eq('id', id);
+    const { error } = await supabase.from('clothing_sizes').delete().eq('id', id).select('id').single();
     if (error) {
       toast.error('Hiba: ' + error.message);
     } else {
@@ -406,9 +408,9 @@ export default function Admin() {
   };
 
   const deleteDepartment = async (id: string) => {
-    if (!confirm('Biztosan törölni szeretnéd?')) return;
+    if (!await confirmAction('Biztosan törölni szeretnéd?')) return;
     
-    const { error } = await supabase.from('departments').delete().eq('id', id);
+    const { error } = await supabase.from('departments').delete().eq('id', id).select('id').single();
     if (error) {
       toast.error('Hiba: ' + error.message);
     } else {
@@ -431,6 +433,7 @@ export default function Admin() {
 
   return (
     <div>
+      {confirmation}
       <PageHeader
         title="Adminisztráció"
         subtitle="Rendszerbeállítások és felhasználók kezelése"
