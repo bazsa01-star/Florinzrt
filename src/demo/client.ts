@@ -235,6 +235,7 @@ export const supabase:any={
     return mutate(() => {
     if(!admin())return failure('Csak demo adminisztrátor.');
     if(name==='create-user'){
+      if(typeof body?.password!=='string'||Array.from(body.password).length<8||new TextEncoder().encode(body.password).length>72)return failure('A jelszó legalább 8 karakter, legfeljebb 72 bájt legyen!');
       const userId=id();db.profiles.push(profile(userId,body.username,body.username));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
     }
     if(name==='update-user'){

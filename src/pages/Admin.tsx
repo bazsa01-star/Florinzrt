@@ -118,8 +118,8 @@ export default function Admin() {
   // User management using edge function
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 72) {
-      toast.error('A jelszó 12–72 karakter hosszú legyen!');
+    if (Array.from(password).length < 8 || new TextEncoder().encode(password).length > 72) {
+      toast.error('A jelszó legalább 8 karakter, legfeljebb 72 bájt legyen!');
       return;
     }
     setLoading(true);
@@ -261,7 +261,10 @@ export default function Admin() {
       for (const row of dataLines) {
         const [username, password] = row;
         
-        if (!username || !password) continue;
+        if (!username || Array.from(password ?? '').length < 8 || new TextEncoder().encode(password ?? '').length > 72) {
+          errorCount++;
+          continue;
+        }
         
         try {
           const { data, error } = await supabase.functions.invoke('create-user', {
@@ -483,6 +486,7 @@ export default function Admin() {
                           <li>• Fájl: .xlsx, .xls, .csv vagy .txt</li>
                           <li>• CSV elválasztó: vessző, pontosvessző vagy tab</li>
                           <li>• Első sor: fejléc (figyelmen kívül hagyva)</li>
+                          <li>• Jelszó: legalább 8 karakter</li>
                         </ul>
                       </TooltipContent>
                     </Tooltip>
@@ -569,7 +573,7 @@ export default function Admin() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="password">Jelszó</Label>
+                    <Label htmlFor="password">Jelszó (minimum 8 karakter)</Label>
                     <Input
                       id="password"
                       type="password"
@@ -577,7 +581,7 @@ export default function Admin() {
                       onChange={(e) => setPassword(e.target.value)}
                       className="bg-secondary border-border"
                       required
-                      minLength={12}
+                      minLength={8}
                       maxLength={72}
                     />
                   </div>

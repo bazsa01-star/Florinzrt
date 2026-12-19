@@ -92,3 +92,14 @@ test('anonymous idea is visible to its sender and can only be deleted by them',a
   assert.equal((await api.from('ideas').delete().eq('id',id).select('id').single()).error,null);
   assert.equal(state.anonymous_owners.some(x=>x.idea_id===id),false);
 });
+
+test('new demo account creation rejects seven characters, accepts eight, never saves passwords',async()=>{
+  await api.auth.signOut();await login();
+  let before=state.profiles.length;
+  assert.ok((await api.functions.invoke('create-user',{body:{username:'Min8-invalid',password:'1234567'}})).error);
+  assert.equal(state.profiles.length,before);
+  assert.equal((await api.functions.invoke('create-user',{body:{username:'Min8-valid',password:'12345678'}})).error,null);
+  assert.equal(state.profiles.length,before+1);
+  assert.equal(JSON.stringify(state).includes('12345678'),false);
+  assert.ok((await api.functions.invoke('create-user',{body:{username:'Min8-overflow',password:'é'.repeat(37)}})).error);
+});
