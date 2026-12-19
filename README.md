@@ -117,3 +117,10 @@ esetleg érintett fiókokat külön kell ellenőrizni.
   működő bejelentkezési környezet: az elkülönített Auth/API is szükséges.
 - A Supabase pgTAP tesztek 15 állítást tartalmaznak, szintetikus fiókokkal,
   tranzakció végén rollbackkel. A helyi Node tesztek külön futtathatók.
+
+### Elkülönített kezelőfelület-demó (csak a preview ágon)
+A `vite build --mode demo` a helyi, memóriában futó mintaadat-adaptert használja.
+Sem hitelesítő adatot, sem éles API-hívást nem végez. A munkamenet és
+módosítások újratöltéskor elvesznek. Ez kezelőfelületi próba, nem valódi
+hitelesítés vagy RLS-biztonsági teszt. Normál build esetén a Supabase-integráció
+változatlanul megmarad. A preview ágat nem szabad éles telepítésre használni.

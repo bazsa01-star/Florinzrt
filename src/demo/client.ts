@@ -1,0 +1,135 @@
+// Demo-only client: no network requests, no real credentials, no persistent data.
+// Vite aliases this module on the dedicated demo build; never use it for production.
+const date = new Date().toISOString();
+const profile = (id: string, username: string, full_name: string) => ({ id, username, full_name, created_at: date });
+const row = (id: string, user_id: string | null, title: string, description: string, status: string) => ({
+  id, user_id, title, description, status, created_at: date, updated_at: date
+});
+const db: Record<string, any[]> = {
+  profiles: [profile('demo-admin','demo-admin','Teszt Adminisztrátor'),profile('demo-worker','demo-worker','Teszt Dolgozó')],
+  user_roles: [{user_id:'demo-admin',role:'admin'},{user_id:'demo-admin',role:'dolgozo'},{user_id:'demo-worker',role:'dolgozo'}],
+  user_departments: [{user_id:'demo-worker',department_id:'d1'}],
+  departments: [{id:'d1',name:'Raktár'},{id:'d2',name:'Gyártás'},{id:'d3',name:'Karbantartás'}],
+  ideas: [
+    {...row('i1','demo-worker','Raklapok jelölése','Javaslat az áttekinthetőbb tárolási helyekre.','folyamatban'),is_anonymous:false},
+    {...row('i2','demo-worker','Gyorsabb anyagkiadás','Egységesített kiadási ellenőrzőlista.','bekuldve'),is_anonymous:false},
+    {...row('i3',null,'Jobb belső tájékoztatás','Minta névtelen fejlesztési ötlet.','megvalositva'),is_anonymous:true}
+  ],
+  idea_departments:[{idea_id:'i1',department_id:'d1'},{idea_id:'i2',department_id:'d1'},{idea_id:'i3',department_id:'d2'}],
+  bugs: [row('b1','demo-worker','Sérült raklapjelölés','A mintacímke cserére szorul.','bekuldve'),row('b2','demo-worker','Polcfelirat hiánya','A mintafelirat pótlása szükséges.','kesz')],
+  bug_departments:[{bug_id:'b1',department_id:'d1'},{bug_id:'b2',department_id:'d1'}],
+  clothing_types:[{id:'t1',name:'Póló'},{id:'t2',name:'Nadrág'},{id:'t3',name:'Védőcipő'}],
+  clothing_sizes:[{id:'s1',name:'M'},{id:'s2',name:'L'},{id:'s3',name:'XL'},{id:'s4',name:'42'}],
+  clothing_requests:[{id:'c1',user_id:'demo-worker',clothing_type_id:'t1',clothing_size_id:'s2',quantity:2,notes:'Mintaigény',status:'fuggo',created_at:date}],
+  comments:[{id:'m1',user_id:'demo-admin',idea_id:'i1',content:'Köszönjük a mintaötletet!',created_at:date}],
+};
+let session: any = null;
+const listeners = new Set<(event:string,session:any)=>void>();
+const roles = () => db.user_roles.filter(r=>r.user_id===session?.user?.id).map(r=>r.role);
+const admin = () => roles().includes('admin');
+const result = (data:any) => ({data,error:null});
+const failure = (message:string) => ({data:null,error:{message}});
+const emit = (event:string) => listeners.forEach(fn=>fn(event,session));
+const id = () => crypto.randomUUID();
+const one = (table:string,key:string) => db[table]?.find(r=>r.id===key)??null;
+function visible(table:string,r:any){
+  if(!session)return false;
+  if(admin())return true;
+  if(['ideas','bugs','clothing_requests','user_roles','user_departments'].includes(table))return r.user_id===session.user.id;
+  if(table==='comments')return ['ideas','bugs','clothing_requests'].some((t,i)=>{const key=[r.idea_id,r.bug_id,r.clothing_request_id][i];return key&&db[t].some(x=>x.id===key&&visible(t,x));});
+  if(table==='idea_departments'||table==='bug_departments'){
+    const t=table==='idea_departments'?'ideas':'bugs';return db[t].some(x=>x.id===(r.idea_id??r.bug_id)&&visible(t,x));
+  }
+  return true;
+}
+function enrich(table:string,r:any){
+  const copy={...r};
+  if(table==='profiles'){
+    copy.user_roles=db.user_roles.filter(x=>x.user_id===r.id);
+    copy.user_departments=db.user_departments.filter(x=>x.user_id===r.id);
+  }
+  if('user_id' in r)copy.profiles=one('profiles',r.user_id);
+  if(table==='ideas')copy.idea_departments=db.idea_departments.filter(x=>x.idea_id===r.id).map(x=>({...x,departments:one('departments',x.department_id)}));
+  if(table==='bugs')copy.bug_departments=db.bug_departments.filter(x=>x.bug_id===r.id).map(x=>({...x,departments:one('departments',x.department_id)}));
+  if(table==='clothing_requests'){copy.clothing_types=one('clothing_types',r.clothing_type_id);copy.clothing_sizes=one('clothing_sizes',r.clothing_size_id);}
+  return copy;
+}
+class Query {
+  private filters: ((r:any)=>boolean)[]=[];
+  private sort?: {key:string,ascending:boolean};
+  private op='select'; private values:any; private first=false;
+  constructor(private table:string){}
+  select(_fields='*'){return this;}
+  eq(key:string,value:any){this.filters.push(r=>r[key]===value);return this;}
+  neq(key:string,value:any){this.filters.push(r=>r[key]!==value);return this;}
+  in(key:string,values:any[]){this.filters.push(r=>values.includes(r[key]));return this;}
+  order(key:string,options:any={}){this.sort={key,ascending:options.ascending!==false};return this;}
+  single(){this.first=true;return this;}
+  insert(values:any){this.op='insert';this.values=values;return this;}
+  update(values:any){this.op='update';this.values=values;return this;}
+  delete(){this.op='delete';return this;}
+  then(resolve:any,reject:any){return Promise.resolve().then(()=>this.run()).then(resolve,reject);}
+  private run(){
+    if(!session||!db[this.table])return failure('A tesztművelet nem érhető el.');
+    const table=this.table, rows=db[table];let found=rows.filter(r=>visible(table,r)&&this.filters.every(f=>f(r)));
+    if(this.op!=='select'&&!admin()&&!['ideas','bugs','clothing_requests','comments','bug_departments','idea_departments','profiles'].includes(table))return failure('Nincs demo jogosultság.');
+    if(this.op==='insert'){
+      found=(Array.isArray(this.values)?this.values:[this.values]).map(r=>({id:id(),created_at:new Date().toISOString(),status:'bekuldve',...r}));
+      rows.push(...found);
+    }else if(this.op==='update'){found.forEach(r=>Object.assign(r,this.values));}
+    else if(this.op==='delete'){db[table]=rows.filter(r=>!found.includes(r));}
+    if(this.sort){const {key,ascending}=this.sort;found.sort((a,b)=>String(a[key]??'').localeCompare(String(b[key]??''))*(ascending?1:-1));}
+    const data=found.map(r=>enrich(table,r));
+    return this.first?(data[0]?result(data[0]):failure('Nincs ilyen mintarekord.')):result(data);
+  }
+}
+function assignments(user_id:string,rs:string[],departments:string[]){
+  db.user_roles=db.user_roles.filter(x=>x.user_id!==user_id);
+  db.user_roles.push(...[...new Set(['dolgozo',...rs])].map(role=>({user_id,role})));
+  db.user_departments=db.user_departments.filter(x=>x.user_id!==user_id);
+  db.user_departments.push(...departments.map(department_id=>({user_id,department_id})));
+}
+export const supabase:any={
+  auth:{
+    async getSession(){return result({session});},
+    onAuthStateChange(fn:any){listeners.add(fn);return {data:{subscription:{unsubscribe:()=>listeners.delete(fn)}}};},
+    async signInWithPassword({email}:any){
+      const who=email==='demo-admin@demo.invalid'?'demo-admin':email==='demo-worker@demo.invalid'?'demo-worker':null;
+      if(!who)return failure('Válassz tesztfelhasználót.');
+      session={user:{id:who,email},access_token:'demo-only',refresh_token:'demo-only'};
+      emit('SIGNED_IN');return result({session,user:session.user});
+    },
+    async signOut(){session=null;emit('SIGNED_OUT');return result(null);},
+    async updateUser(){return session?result({user:session.user}):failure('Nincs munkamenet.');}
+  },
+  from(table:string){return new Query(table);},
+  async rpc(name:string,args:any){
+    if(!session)return failure('Nincs demo munkamenet.');
+    if(name==='submit_idea'){
+      const newId=id();
+      db.ideas.push({...row(newId,args._anonymous?null:session.user.id,args._title,args._description,'bekuldve'),is_anonymous:args._anonymous});
+      db.idea_departments.push(...args._departments.map((department_id:string)=>({idea_id:newId,department_id})));
+      return result(newId);
+    }
+    if(name==='admin_set_user_assignments'&&admin()){
+      if(args._user_id===session.user.id&&!args._roles.includes('admin'))return failure('A saját adminisztrátori szerepkör nem távolítható el.');
+      assignments(args._user_id,args._roles,args._departments);return result(null);
+    }
+    return failure('A demo művelet nem engedélyezett.');
+  },
+  functions:{async invoke(name:string,{body}:any){
+    if(!admin())return failure('Csak demo adminisztrátor.');
+    if(name==='create-user'){
+      const userId=id();db.profiles.push(profile(userId,body.username,body.username));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
+    }
+    if(name==='update-user'){
+      const p=one('profiles',body.userId);if(!p)return failure('Ismeretlen mintafiók.');
+      if(body.username)p.username=body.username;return result({success:true});
+    }
+    if(name==='delete-user'){
+      if(body.userId===session.user.id)return failure('Az aktív demo fiók nem törölhető.');
+      db.profiles=db.profiles.filter(x=>x.id!==body.userId);db.user_roles=db.user_roles.filter(x=>x.user_id!==body.userId);db.user_departments=db.user_departments.filter(x=>x.user_id!==body.userId);return result({success:true});
+    }
+    return failure('Nem elérhető tesztművelet.');
+  }}
+};

@@ -21,6 +21,29 @@ export default function Login() {
     return null;
   }
 
+  if (import.meta.env.MODE === 'demo') {
+    const enter = async (role: 'admin' | 'worker') => {
+      const { error } = await supabase.auth.signInWithPassword({ email: `demo-${role}@demo.invalid`, password: '' });
+      if (error) toast.error(error.message);
+      else navigate('/');
+    };
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
+        <Card className="w-full max-w-md shadow-2xl">
+          <CardHeader>
+            <CardTitle className="text-3xl font-bold text-primary">Florin Rendszer</CardTitle>
+            <CardDescription>Elkülönített tesztfelület – csak szimulált adatok, nincs valódi bejelentkezés.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Button className="w-full" onClick={() => enter('admin')}>Belépés tesztadminisztrátorként</Button>
+            <Button className="w-full" variant="outline" onClick={() => enter('worker')}>Belépés tesztdolgozóként</Button>
+            <p className="text-sm text-muted-foreground">A módosítások csak erre a böngészős munkamenetre érvényesek; újratöltéskor visszaállnak a mintaadatok.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
