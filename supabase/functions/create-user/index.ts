@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-import { corsHeaders, requireAdmin, jsonError, validPassword } from '../_shared/admin-auth.mjs'
+import { corsHeaders, requireAdmin, jsonError, validPassword, validUuid } from '../_shared/admin-auth.mjs'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
     if (roles !== undefined && (!Array.isArray(roles) || roles.some(role => !allowedRoles.includes(role)))) {
       return jsonError(400, 'Érvénytelen szerepkör')
     }
-    if (departments !== undefined && (!Array.isArray(departments) || departments.some(id => typeof id !== 'string'))) {
+    if (departments !== undefined && (!Array.isArray(departments) || departments.some(id => !validUuid(id)))) {
       return jsonError(400, 'Érvénytelen osztály')
     }
 
@@ -72,41 +72,21 @@ Deno.serve(async (req) => {
       )
     }
 
-    // Profile and default 'dolgozo' role are created by handle_new_user trigger
-    // Only add additional roles if provided (other than dolgozo)
-    if (roles && roles.length > 0 && authData.user) {
-      const additionalRoles = roles.filter((role: string) => role !== 'dolgozo')
-      
-      if (additionalRoles.length > 0) {
-        const roleInserts = additionalRoles.map((role: string) => ({
-          user_id: authData.user.id,
-          role
-        }))
-
-        const { error: rolesError } = await supabase
-          .from('user_roles')
-          .insert(roleInserts)
-
-        if (rolesError) {
-          console.error('Roles error:', rolesError)
-        }
+    if (!authData.user?.id) return jsonError(502, 'A fiók létrehozása nem igazolható')
+    // Roles and departments are one database transaction.
+    const { error: assignmentError } = await supabase.rpc('admin_set_user_assignments', {
+      _user_id: authData.user.id,
+      _roles: roles ?? [],
+      _departments: departments ?? [],
+    })
+    if (assignmentError) {
+      // Only compensate the newly created user, never an existing account.
+      const { error: rollbackError } = await supabase.auth.admin.deleteUser(authData.user.id)
+      if (rollbackError) {
+        console.error('New-account rollback failed; inspect account:', authData.user.id)
+        return jsonError(500, 'A fiók részben létrejöhetett; adminisztrátori ellenőrzés szükséges')
       }
-    }
-
-    // Add departments if provided
-    if (departments && departments.length > 0 && authData.user) {
-      const deptInserts = departments.map((deptId: string) => ({
-        user_id: authData.user.id,
-        department_id: deptId
-      }))
-
-      const { error: deptError } = await supabase
-        .from('user_departments')
-        .insert(deptInserts)
-
-      if (deptError) {
-        console.error('Departments error:', deptError)
-      }
+      return jsonError(400, 'A jogosultságok mentése sikertelen, az új fiók visszavonva')
     }
 
     return new Response(

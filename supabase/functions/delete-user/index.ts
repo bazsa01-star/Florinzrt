@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-import { corsHeaders, requireAdmin, jsonError, validPassword } from '../_shared/admin-auth.mjs'
+import { corsHeaders, requireAdmin, jsonError, validPassword, validUuid } from '../_shared/admin-auth.mjs'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
 
     const { userId } = await req.json()
 
-    if (typeof userId !== 'string' || !userId) {
+    if (!validUuid(userId)) {
       return new Response(
         JSON.stringify({ error: 'userId kötelező' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }

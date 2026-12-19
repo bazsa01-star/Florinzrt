@@ -108,3 +108,12 @@ hibakezelés/atomi műveletek, admin MFA és session policy, valamint XSS/CSP
 A nyilvános GitHub-történetben szereplő korábbi ZIP és hitelesítő adatok
 nem válnak titkossá a javított ágtól. A repository hozzáférését és az
 esetleg érintett fiókokat külön kell ellenőrizni.
+
+### Második tesztelési szakasz
+- A fiókok jogosultság- és osztálybeállításai egyetlen tranzakcióban mentődnek.
+- A helyi tesztprojektben a nyilvános önregisztráció ki van kapcsolva.
+- A GitHub Actions konfiguráció csak elkülönített tesztelést végez; nincs éles
+  hozzáférés, éles kulcs vagy telepítési lépés. A build artifact önmagában nem
+  működő bejelentkezési környezet: az elkülönített Auth/API is szükséges.
+- A Supabase pgTAP tesztek 15 állítást tartalmaznak, szintetikus fiókokkal,
+  tranzakció végén rollbackkel. A helyi Node tesztek külön futtathatók.

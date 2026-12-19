@@ -35,7 +35,7 @@ export default function Profile() {
       return;
     }
 
-    if (newPassword.length < 12 || newPassword.length > 72) {
+    if (Array.from(newPassword).length < 12 || new TextEncoder().encode(newPassword).length > 72) {
       toast.error('A jelszónak 12–72 karakter hosszúnak kell lennie!');
       return;
     }

@@ -53,3 +53,8 @@ test('password boundary checks', () => {
   assert.equal(validPassword('x'.repeat(73)), false);
   assert.equal(validPassword(null), false);
 });
+
+test('password byte limit rejects Unicode overflow', () => {
+  assert.equal(validPassword('é'.repeat(36)), true);
+  assert.equal(validPassword('é'.repeat(37)), false);
+});

@@ -1,3 +1,4 @@
+import type { Database } from '@/integrations/supabase/types';
 import { useState, useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -115,7 +116,7 @@ export default function Admin() {
   // User management using edge function
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 12 || password.length > 72) {
+    if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 72) {
       toast.error('A jelszó 12–72 karakter hosszú legyen!');
       return;
     }
@@ -153,7 +154,7 @@ export default function Admin() {
 
   const handleEditUser = async () => {
     if (!editingUser) return;
-    if (editPassword && (editPassword.length < 12 || editPassword.length > 72)) {
+    if (editPassword && (Array.from(editPassword).length < 12 || new TextEncoder().encode(editPassword).length > 72)) {
       toast.error('A jelszó 12–72 karakter hosszú legyen!');
       return;
     }
@@ -182,23 +183,13 @@ export default function Admin() {
         if (data?.error) throw new Error(data.error);
       }
 
-      // Update roles
-      await supabase.from('user_roles').delete().eq('user_id', editingUser.id);
-      
-      if (editRoles.length > 0) {
-        await supabase.from('user_roles').insert(
-          editRoles.map(role => ({ user_id: editingUser.id, role: role as any }))
-        );
-      }
-
-      // Update departments
-      await supabase.from('user_departments').delete().eq('user_id', editingUser.id);
-      
-      if (editUserDepts.length > 0) {
-        await supabase.from('user_departments').insert(
-          editUserDepts.map(deptId => ({ user_id: editingUser.id, department_id: deptId }))
-        );
-      }
+      // Assignments are committed together; no partial role/department updates.
+      const { error: assignmentError } = await supabase.rpc('admin_set_user_assignments', {
+        _user_id: editingUser.id,
+        _roles: editRoles as Database['public']['Enums']['app_role'][],
+        _departments: editUserDepts,
+      });
+      if (assignmentError) throw assignmentError;
 
       setEditDialogOpen(false);
       setEditingUser(null);

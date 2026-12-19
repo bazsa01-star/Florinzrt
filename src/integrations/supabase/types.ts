@@ -456,6 +456,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_set_user_assignments: {
+        Args: {
+          _user_id: string
+          _roles: Database["public"]["Enums"]["app_role"][]
+          _departments: string[]
+        }
+        Returns: undefined
+      }
       submit_idea: {
         Args: { _title: string; _description: string; _anonymous: boolean; _departments: string[] }
         Returns: string

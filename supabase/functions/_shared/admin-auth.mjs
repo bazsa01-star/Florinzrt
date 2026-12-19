@@ -36,5 +36,9 @@ export async function requireAdmin(req, supabase) {
 }
 
 export function validPassword(value) {
-  return typeof value === 'string' && value.length >= 12 && value.length <= 72;
+  return typeof value === 'string' && Array.from(value).length >= 12 && new TextEncoder().encode(value).length <= 72;
+}
+
+export function validUuid(value) {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
