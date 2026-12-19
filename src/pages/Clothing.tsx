@@ -528,7 +528,7 @@ export default function Clothing() {
                     Készre állítás
                   </Button>
                 )}
-                {(hasRole('admin') || hasRole('munkaruha') || selectedRequest.user_id === user?.id) && (
+                {(selectedRequest.user_id === user?.id) && (
                   <Button variant="destructive" onClick={() => deleteRequest(selectedRequest.id)}>
                     <Trash2 className="h-4 w-4 mr-2" /> Törlés
                   </Button>

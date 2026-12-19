@@ -438,13 +438,10 @@ export default function Bugs() {
                     {selectedBug.status !== 'archivalva' && <Button variant="outline" onClick={() => archiveBug(selectedBug.id)}>
                       <Archive className="h-4 w-4 mr-2" /> Archiválás
                     </Button>}
-                    <Button variant="destructive" onClick={() => deleteBug(selectedBug.id)}>
-                      <Trash2 className="h-4 w-4 mr-2" /> Törlés
-                    </Button>
                   </>
                 )}
                 
-                {!canEditStatus && selectedBug.user_id === user?.id && (
+                {selectedBug.user_id === user?.id && (
                   <Button variant="destructive" onClick={() => deleteBug(selectedBug.id)}>
                     <Trash2 className="h-4 w-4 mr-2" /> Törlés
                   </Button>

@@ -30,6 +30,7 @@ interface Idea {
   description: string;
   user_id: string | null;
   is_anonymous: boolean;
+  is_own?: boolean;
   status: string;
   created_at: string;
   profiles: { username: string; full_name: string | null } | null;
@@ -106,14 +107,14 @@ export default function Ideas() {
         
         const filtered = data.filter(idea => {
           // Show own ideas
-          if (idea.user_id === user.id) return true;
+          if (idea.user_id === user.id || idea.is_own) return true;
           // Show ideas from their departments
           return idea.idea_departments.some(id => deptIds.includes(id.department_id));
         });
         setIdeas(filtered);
       } else {
         // Regular users see only their own
-        const filtered = data.filter(idea => idea.user_id === user.id);
+        const filtered = data.filter(idea => idea.user_id === user.id || idea.is_own);
         setIdeas(filtered);
       }
     }
@@ -473,7 +474,7 @@ export default function Ideas() {
                     </Button>}
                   </>
                 )}
-                {(hasRole('admin') || selectedIdea.user_id === user?.id) && (
+                {(selectedIdea.user_id === user?.id || selectedIdea.is_own) && (
                   <Button variant="destructive" onClick={() => deleteIdea(selectedIdea.id)}>
                     <Trash2 className="h-4 w-4 mr-2" /> Törlés
                   </Button>

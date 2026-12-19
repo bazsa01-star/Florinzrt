@@ -206,7 +206,7 @@ export default function Admin() {
   };
 
   const deleteUser = async (id: string) => {
-    if (!await confirmAction('Biztosan törlöd a felhasználót? A hibabejelentései, ruhaigényei és kommentjei is törlődnek; az ötletei megmaradnak név nélkül.')) return;
+    if (!await confirmAction('Biztosan törlöd a felhasználót? Beküldéssel vagy hozzászólással rendelkező felhasználó nem törölhető.')) return;
 
     try {
       const { data, error } = await supabase.functions.invoke('delete-user', {

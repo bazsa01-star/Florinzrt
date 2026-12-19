@@ -7,6 +7,7 @@ const row = (id: string, user_id: string | null, title: string, description: str
 });
 const db: Record<string, any[]> = {
   deleted_demo_accounts: [],
+  anonymous_owners: [],
   profiles: [profile('demo-admin','demo-admin','Teszt Adminisztrátor'),profile('demo-worker','demo-worker','Teszt Dolgozó')],
   user_roles: [{user_id:'demo-admin',role:'admin'},{user_id:'demo-admin',role:'dolgozo'},{user_id:'demo-worker',role:'dolgozo'}],
   user_departments: [{user_id:'demo-worker',department_id:'d1'}],
@@ -85,10 +86,13 @@ const failure = (message:string) => ({data:null,error:{message}});
 const emit = (event:string) => listeners.forEach(fn=>fn(event,session));
 const id = () => crypto.randomUUID();
 const one = (table:string,key:string) => db[table]?.find(r=>r.id===key)??null;
+const ownSubmission = (table:string,r:any) => Boolean(session && (r.user_id === session.user.id ||
+  (table==='ideas' && db.anonymous_owners.some(x=>x.idea_id===r.id&&x.user_id===session.user.id))));
+const submissionTables=['ideas','bugs','clothing_requests'];
 function visible(table:string,r:any){
   if(!session)return false;
   if(admin())return true;
-  if(table==='ideas')return r.user_id===session.user.id||roles().includes('igazgato')||
+  if(table==='ideas')return ownSubmission(table,r)||roles().includes('igazgato')||
     (roles().includes('osztalyvezeto')&&db.idea_departments.some(x=>x.idea_id===r.id&&db.user_departments.some(d=>d.user_id===session.user.id&&d.department_id===x.department_id)));
   if(table==='bugs')return r.user_id===session.user.id||roles().includes('karbantartas');
   if(table==='clothing_requests')return r.user_id===session.user.id||roles().includes('munkaruha');
@@ -106,6 +110,7 @@ function enrich(table:string,r:any){
     copy.user_departments=db.user_departments.filter(x=>x.user_id===r.id);
   }
   if('user_id' in r)copy.profiles=one('profiles',r.user_id);
+  if(table==='ideas')copy.is_own=ownSubmission(table,r);
   if(table==='ideas')copy.idea_departments=db.idea_departments.filter(x=>x.idea_id===r.id).map(x=>({...x,departments:one('departments',x.department_id)}));
   if(table==='bugs')copy.bug_departments=db.bug_departments.filter(x=>x.bug_id===r.id).map(x=>({...x,departments:one('departments',x.department_id)}));
   if(table==='clothing_requests'){copy.clothing_types=one('clothing_types',r.clothing_type_id);copy.clothing_sizes=one('clothing_sizes',r.clothing_size_id);}
@@ -117,13 +122,15 @@ function removeRows(table:string, rows:any[]) {
   if(links[table]) {
     const key=links[table];
     db.comments=db.comments.filter(r=>!ids.has(r[key]));
-    if(table==='ideas')db.idea_departments=db.idea_departments.filter(r=>!ids.has(r.idea_id));
+    if(table==='ideas'){db.idea_departments=db.idea_departments.filter(r=>!ids.has(r.idea_id));db.anonymous_owners=db.anonymous_owners.filter(r=>!ids.has(r.idea_id));}
     if(table==='bugs')db.bug_departments=db.bug_departments.filter(r=>!ids.has(r.bug_id));
   }
   if(table==='departments')for(const name of ['user_departments','idea_departments','bug_departments'])db[name]=db[name].filter(r=>!ids.has(r.department_id));
   db[table]=db[table].filter(r=>!rows.includes(r));
 }
 function mayChange(table:string,row:any,operation:string){
+  if(operation==='delete'&&submissionTables.includes(table))return ownSubmission(table,row);
+  if(operation==='delete'&&table==='comments')return row.user_id===session.user.id;
   if(admin())return true;
   const own=row.user_id===session.user.id;
   if(table==='ideas')return own||(operation==='update'&&roles().includes('osztalyvezeto')&&visible(table,row));
@@ -152,9 +159,12 @@ class Query {
     return this.op === 'select' ? this.execute() : mutate(() => this.execute());
   }
   private execute(){
-    if(!session||!db[this.table])return failure('A tesztművelet nem érhető el.');
+    if(!session||!db[this.table]||['anonymous_owners','deleted_demo_accounts'].includes(this.table))return failure('A tesztművelet nem érhető el.');
     const table=this.table, rows=db[table];let found=rows.filter(r=>visible(table,r)&&this.filters.every(f=>f(r)));
     if(this.op!=='select'&&!admin()&&!['ideas','bugs','clothing_requests','comments','bug_departments','idea_departments','profiles'].includes(table))return failure('Nincs demo jogosultság.');
+    if(this.op==='update'&&submissionTables.includes(table)&&['user_id','is_anonymous','id'].some(k=>Object.hasOwn(this.values??{},k)))return failure('A beküldő nem módosítható.');
+    if(this.op==='delete'&&table==='profiles')return failure('A felhasználókezelésből törölhető.');
+    if(this.op==='delete'&&submissionTables.includes(table)&&found.some(r=>!ownSubmission(table,r)))return failure('Véglegesen csak a beküldő törölheti a saját bejegyzését.');
     if((this.op==='delete'||this.op==='update')&&found.some(r=>!mayChange(table,r,this.op)))return failure('Nincs jogosultság ehhez a művelethez.');
     if(this.op==='delete'&&['clothing_types','clothing_sizes'].includes(table)){
       const key=table==='clothing_types'?'clothing_type_id':'clothing_size_id';
@@ -210,6 +220,7 @@ export const supabase:any={
     if(name==='submit_idea'){
       const newId=id();
       db.ideas.push({...row(newId,args._anonymous?null:session.user.id,args._title,args._description,'bekuldve'),is_anonymous:args._anonymous});
+      if(args._anonymous)db.anonymous_owners.push({idea_id:newId,user_id:session.user.id});
       db.idea_departments.push(...args._departments.map((department_id:string)=>({idea_id:newId,department_id})));
       return result(newId);
     }
@@ -234,11 +245,9 @@ export const supabase:any={
     if(name==='delete-user'){
       if(body.userId===session.user.id||['demo-admin','demo-worker'].includes(body.userId))return failure('A saját vagy a két alap tesztfiók nem törölhető.');
       if(!one('profiles',body.userId))return failure('A felhasználó már nem létezik.');
+      if([...submissionTables,'anonymous_owners','comments'].some(t=>db[t].some(r=>r.user_id===body.userId)))
+        return failure('A felhasználónak beküldései vagy hozzászólásai vannak. A fiókja nem törölhető, mert csak ő törölheti a saját beküldéseit.');
       if(catalog.some(a=>a.id===body.userId))db.deleted_demo_accounts.push({id:body.userId});
-      // Preserve idea history without the former account; keep other FK semantics.
-      db.ideas.forEach(r=>{if(r.user_id===body.userId)r.user_id=null;});
-      for(const table of ['bugs','clothing_requests'])removeRows(table,db[table].filter(r=>r.user_id===body.userId));
-      db.comments=db.comments.filter(r=>r.user_id!==body.userId);
       db.profiles=db.profiles.filter(x=>x.id!==body.userId);db.user_roles=db.user_roles.filter(x=>x.user_id!==body.userId);db.user_departments=db.user_departments.filter(x=>x.user_id!==body.userId);return result({success:true});
     }
     return failure('Nem elérhető tesztművelet.');

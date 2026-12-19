@@ -69,7 +69,7 @@ export function HelpGuide() {
                     <li>Munkaruha igénylés leadása</li>
                     <li>Saját beküldött elemek megtekintése és szerkesztése</li>
                     <li>Hozzászólás saját beküldésekhez</li>
-                    <li>Saját elemek törlése</li>
+                    <li>Csak a saját beküldések végleges törlése</li>
                   </ul>
 
                   <h4 className="font-semibold mt-4">Tippek:</h4>
@@ -143,7 +143,7 @@ export function HelpGuide() {
                     <li>Igénylések státuszának módosítása</li>
                     <li>Ruhatípusok és méretek kezelése (hozzáadás, szerkesztés, törlés)</li>
                     <li>Aktív igénylések exportálása Excel formátumba</li>
-                    <li>Igénylések törlése</li>
+                    <li>Igénylések archiválása; végleges törlés csak a beküldőnél</li>
                   </ul>
 
                   <h4 className="font-semibold mt-4">Excel export:</h4>
