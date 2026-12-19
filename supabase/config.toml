@@ -1,0 +1,14 @@
+# JWT validation is done explicitly inside each privileged handler; the disabled test handler never mutates data.
+project_id = "florinzrt-security-review"
+
+[functions.create-test-admin]
+verify_jwt = false
+
+[functions.create-user]
+verify_jwt = false
+
+[functions.delete-user]
+verify_jwt = false
+
+[functions.update-user]
+verify_jwt = false

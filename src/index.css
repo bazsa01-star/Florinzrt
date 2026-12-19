@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
+*/
+
+@layer base {
+  :root {
+    /* Light theme - softer, warmer tones for eye comfort */
+    --background: 220 20% 97%;
+    --foreground: 220 25% 25%;
+    
+    --card: 220 20% 94%;
+    --card-foreground: 220 25% 25%;
+    
+    --popover: 220 20% 96%;
+    --popover-foreground: 220 25% 25%;
+    
+    --primary: 45 85% 45%;
+    --primary-foreground: 0 0% 100%;
+    
+    --secondary: 220 15% 90%;
+    --secondary-foreground: 220 25% 25%;
+    
+    --muted: 220 15% 88%;
+    --muted-foreground: 220 15% 45%;
+    
+    --accent: 45 85% 45%;
+    --accent-foreground: 0 0% 100%;
+    
+    --success: 160 60% 40%;
+    --success-foreground: 0 0% 100%;
+    
+    --warning: 38 80% 50%;
+    --warning-foreground: 0 0% 100%;
+    
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+    
+    --info: 221 70% 55%;
+    --info-foreground: 0 0% 100%;
+    
+    --border: 220 15% 82%;
+    --input: 220 15% 85%;
+    --ring: 45 85% 45%;
+    
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* Dark theme */
+    --background: 217 33% 17%;
+    --foreground: 210 40% 98%;
+    
+    --card: 222 47% 11%;
+    --card-foreground: 210 40% 98%;
+    
+    --popover: 222 47% 11%;
+    --popover-foreground: 210 40% 98%;
+    
+    --primary: 45 93% 57%;
+    --primary-foreground: 222 47% 11%;
+    
+    --secondary: 217 33% 23%;
+    --secondary-foreground: 210 40% 98%;
+    
+    --muted: 215 20% 65%;
+    --muted-foreground: 215 16% 47%;
+    
+    --accent: 45 93% 57%;
+    --accent-foreground: 222 47% 11%;
+    
+    --success: 160 84% 39%;
+    --success-foreground: 210 40% 98%;
+    
+    --warning: 38 92% 50%;
+    --warning-foreground: 222 47% 11%;
+    
+    --destructive: 0 85% 60%;
+    --destructive-foreground: 210 40% 98%;
+    
+    --info: 221 83% 53%;
+    --info-foreground: 210 40% 98%;
+    
+    --border: 215 28% 25%;
+    --input: 215 28% 25%;
+    --ring: 45 93% 57%;
+    
+    --radius: 0.75rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Montserrat', sans-serif;
+  }
+}
