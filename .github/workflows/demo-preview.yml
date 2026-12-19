@@ -18,6 +18,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: node --experimental-transform-types --test tests/admin-auth.test.mjs tests/demo-delete-archive.test.mjs tests/role-matrix.test.mjs
       - run: npm run build -- --mode demo
       - uses: actions/upload-artifact@v4
         with:

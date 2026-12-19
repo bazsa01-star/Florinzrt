@@ -80,7 +80,7 @@ export default function Admin() {
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
   const [editDepartmentName, setEditDepartmentName] = useState('');
 
-  const roles = ['osztalyvezeto', 'dolgozo', 'admin', 'karbantartas', 'munkaruha'];
+  const roles = ['igazgato', 'osztalyvezeto', 'dolgozo', 'admin', 'karbantartas', 'munkaruha'];
   const canManageClothing = hasRole('admin') || hasRole('munkaruha');
 
   useEffect(() => {
@@ -325,7 +325,7 @@ export default function Admin() {
     const { error } = await supabase
       .from('clothing_types')
       .update({ name: editClothingTypeName })
-      .eq('id', editingClothingType.id);
+      .eq('id', editingClothingType.id).select('id').single();
       
     if (error) {
       toast.error('Hiba: ' + error.message);
@@ -368,7 +368,7 @@ export default function Admin() {
     const { error } = await supabase
       .from('clothing_sizes')
       .update({ name: editClothingSizeName })
-      .eq('id', editingClothingSize.id);
+      .eq('id', editingClothingSize.id).select('id').single();
       
     if (error) {
       toast.error('Hiba: ' + error.message);
@@ -411,7 +411,7 @@ export default function Admin() {
     const { error } = await supabase
       .from('departments')
       .update({ name: editDepartmentName })
-      .eq('id', editingDepartment.id);
+      .eq('id', editingDepartment.id).select('id').single();
       
     if (error) {
       toast.error('Hiba: ' + error.message);

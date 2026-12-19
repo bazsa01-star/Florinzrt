@@ -44,8 +44,8 @@ test('failed save rolls back, worker cannot delete other users records, referenc
   await api.auth.signOut();await login('demo-worker@demo.invalid');
   rejectSave=true;assert.ok((await api.from('ideas').delete().eq('id','i2').select('id').single()).error);
   assert.equal((await get('ideas','i2')).error,null);rejectSave=false;
+  assert.equal((await api.from('clothing_requests').insert({id:'r-new',user_id:'demo-worker',clothing_type_id:'t1',clothing_size_id:'s1',quantity:1})).error,null);
   await api.auth.signOut();await login();
-  await api.from('clothing_requests').insert({id:'r-new',user_id:'demo-worker',clothing_type_id:'t1',clothing_size_id:'s1',quantity:1});
   assert.ok((await api.from('clothing_types').delete().eq('id','t1').select('id').single()).error);
   await api.auth.signOut();await login('István');
   assert.ok((await api.from('ideas').delete().eq('id','i2').select('id').single()).error);
@@ -55,7 +55,7 @@ test('failed save rolls back, worker cannot delete other users records, referenc
 test('named demo account deletion persists and cannot log in again; base administrator protected',async()=>{
   assert.ok((await api.functions.invoke('delete-user',{body:{userId:'demo-admin'}})).error);
   await api.auth.signOut();await login('István');
-  await api.from('bugs').insert({id:'named-own',title:'Own test',user_id:'demo-istvan'});
+  await api.from('bugs').insert({id:'named-own',title:'Own test',description:'Test description',user_id:'demo-istvan'});
   await api.auth.signOut();await login();
   assert.ok((await api.functions.invoke('delete-user',{body:{userId:'demo-istvan'}})).error);
   assert.ok((await get('bugs','named-own')).data);
@@ -72,7 +72,7 @@ test('named demo account deletion persists and cannot log in again; base adminis
 
 test('admin may delete own submissions but cannot delete another submitter or indirectly cascade via account removal',async()=>{
   await login();
-  await api.from('bugs').insert({id:'admin-own',user_id:'demo-admin',title:'Own admin bug'});
+  await api.from('bugs').insert({id:'admin-own',user_id:'demo-admin',title:'Own admin bug',description:'Test description'});
   assert.equal((await api.from('bugs').delete().eq('id','admin-own').select('id').single()).error,null);
   assert.ok((await api.functions.invoke('delete-user',{body:{userId:'demo-worker'}})).error);
   assert.ok((await get('ideas','i2')).data);

@@ -87,7 +87,7 @@ export function Sidebar() {
         <span>Profil</span>
       </NavLink>
 
-      {hasRole('admin') && (
+      {(hasRole('admin') || hasRole('munkaruha')) && (
         <NavLink 
           to="/admin" 
           className="flex items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-accent"

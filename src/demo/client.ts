@@ -102,11 +102,27 @@ const one = (table:string,key:string) => db[table]?.find(r=>r.id===key)??null;
 const ownSubmission = (table:string,r:any) => Boolean(session && (r.user_id === session.user.id ||
   (table==='ideas' && db.anonymous_owners.some(x=>x.idea_id===r.id&&x.user_id===session.user.id))));
 const submissionTables=['ideas','bugs','clothing_requests'];
+const masterTables=['departments','clothing_types','clothing_sizes'];
+const roleNames=['igazgato','osztalyvezeto','dolgozo','admin','karbantartas','munkaruha'];
+const allowedStatuses:Record<string,string[]>={ideas:['bekuldve','fuggo','folyamatban','megvalositva','elutasitva','archivalva'],bugs:['bekuldve','fuggo','folyamatban','kesz','elutasitva','archivalva'],clothing_requests:['bekuldve','fuggo','folyamatban','kesz','elutasitva','archivalva']};
+const inDepartment=(r:any)=>db.idea_departments.some(x=>x.idea_id===r.id&&db.user_departments.some(d=>d.user_id===session?.user.id&&d.department_id===x.department_id));
+const canManageMaster=(table:string)=>admin()||(['clothing_types','clothing_sizes'].includes(table)&&roles().includes('munkaruha'));
+const validDepartments=(ids:any)=>Array.isArray(ids)&&ids.every(d=>db.departments.some(x=>x.id===d));
+const validAssignments=(rs:any,ds:any)=>Array.isArray(rs)&&rs.every(r=>roleNames.includes(r))&&validDepartments(ds);
+function canStatus(table:string,r:any,status:string){
+  if(admin())return true;
+  if(table==='ideas')return roles().includes('osztalyvezeto')&&inDepartment(r);
+  if(table==='bugs')return roles().includes('karbantartas');
+  if(table==='clothing_requests')return roles().includes('munkaruha')||(ownSubmission(table,r)&&r.status!=='archivalva'&&status==='kesz');
+  return false;
+}
+const validText=(v:any,max:number)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
+const commentParent=(r:any)=>{const pairs=[['ideas','idea_id'],['bugs','bug_id'],['clothing_requests','clothing_request_id']].filter(([,k])=>r[k]!=null);return pairs.length===1&&db[pairs[0][0]].some(x=>x.id===r[pairs[0][1]]&&visible(pairs[0][0],x));};
 function visible(table:string,r:any){
   if(!session)return false;
   if(admin())return true;
   if(table==='ideas')return ownSubmission(table,r)||roles().includes('igazgato')||
-    (roles().includes('osztalyvezeto')&&db.idea_departments.some(x=>x.idea_id===r.id&&db.user_departments.some(d=>d.user_id===session.user.id&&d.department_id===x.department_id)));
+    (roles().includes('osztalyvezeto')&&inDepartment(r));
   if(table==='bugs')return r.user_id===session.user.id||roles().includes('karbantartas');
   if(table==='clothing_requests')return r.user_id===session.user.id||roles().includes('munkaruha');
   if(['user_roles','user_departments'].includes(table))return r.user_id===session.user.id;
@@ -146,9 +162,10 @@ function removeRows(table:string, rows:any[]) {
 function mayChange(table:string,row:any,operation:string){
   if(operation==='delete'&&submissionTables.includes(table))return ownSubmission(table,row);
   if(operation==='delete'&&table==='comments')return row.user_id===session.user.id;
+  if(masterTables.includes(table))return canManageMaster(table);
   if(admin())return true;
   const own=row.user_id===session.user.id;
-  if(table==='ideas')return own||(operation==='update'&&roles().includes('osztalyvezeto')&&visible(table,row));
+  if(table==='ideas')return own||(operation==='update'&&roles().includes('osztalyvezeto')&&inDepartment(row));
   if(table==='bugs')return own||roles().includes('karbantartas');
   if(table==='clothing_requests')return own||roles().includes('munkaruha');
   if(table==='profiles')return row.id===session.user.id&&operation==='update';
@@ -176,22 +193,38 @@ class Query {
   private execute(){
     if(!session||!db[this.table]||['anonymous_owners','deleted_demo_accounts'].includes(this.table))return failure('A tesztművelet nem érhető el.');
     const table=this.table, rows=db[table];let found=rows.filter(r=>visible(table,r)&&this.filters.every(f=>f(r)));
-    if(this.op!=='select'&&!admin()&&!['ideas','bugs','clothing_requests','comments','bug_departments','idea_departments','profiles'].includes(table))return failure('Nincs demo jogosultság.');
+    if(this.op!=='select'&&!admin()&&!['ideas','bugs','clothing_requests','comments','bug_departments','idea_departments','profiles'].includes(table)&&!canManageMaster(table))return failure('Nincs demo jogosultság.');
+    if(this.op==='update'&&submissionTables.includes(table)&&Object.hasOwn(this.values??{},'status')){
+      if(!allowedStatuses[table].includes(this.values.status)||found.some(r=>!canStatus(table,r,this.values.status)))return failure('Ehhez a státuszhoz nincs jogosultság vagy érvénytelen.');
+    }
     if(this.op==='update'&&submissionTables.includes(table)&&['user_id','is_anonymous','id'].some(k=>Object.hasOwn(this.values??{},k)))return failure('A beküldő nem módosítható.');
-    if(this.op==='delete'&&table==='profiles')return failure('A felhasználókezelésből törölhető.');
+    if(this.op!=='select'&&['profiles','user_roles','user_departments'].includes(table))return failure('A felhasználókezelésből módosítható.');
     if(this.op==='delete'&&submissionTables.includes(table)&&found.some(r=>!ownSubmission(table,r)))return failure('Véglegesen csak a beküldő törölheti a saját bejegyzését.');
     if((this.op==='delete'||this.op==='update')&&found.some(r=>!mayChange(table,r,this.op)))return failure('Nincs jogosultság ehhez a művelethez.');
     if(this.op==='delete'&&['clothing_types','clothing_sizes'].includes(table)){
       const key=table==='clothing_types'?'clothing_type_id':'clothing_size_id';
       if(found.some(item=>db.clothing_requests.some(r=>r[key]===item.id)))return failure('Nem törölhető: meglévő munkaruhaigény hivatkozik rá.');
     }
+    if(masterTables.includes(table)&&['insert','update'].includes(this.op)){
+      const inputs=Array.isArray(this.values)?this.values:[this.values];
+      const keys=inputs.map(x=>normalizeLogin(x?.name));
+      if(keys.some(k=>!k||k.length>100)||new Set(keys).size!==keys.length||keys.some(k=>rows.some(r=>!found.includes(r)&&normalizeLogin(r.name)===k))||(this.op==='insert'&&keys.some(k=>rows.some(r=>normalizeLogin(r.name)===k))))return failure('A megnevezés üres vagy már létezik.');
+      for(const value of inputs)value.name=value.name.trim();
+    }
     if(this.op==='insert'){
-      found=(Array.isArray(this.values)?this.values:[this.values]).map(r=>({id:id(),created_at:new Date().toISOString(),status:table==='clothing_requests'?'fuggo':'bekuldve',...r}));
+      const inputs=Array.isArray(this.values)?this.values:[this.values];
+      if(submissionTables.includes(table)&&inputs.some(r=>r.user_id!==session.user.id))return failure('Csak saját nevedben küldhetsz be.');
+      if(['ideas','bugs'].includes(table)&&inputs.some(r=>!validText(r.title,500)||!validText(r.description,20000)))return failure('Érvénytelen beküldés.');
+      if(table==='ideas')return failure('Az ötletbeküldő műveletet használd.');
+      if(table==='clothing_requests'&&inputs.some(r=>!one('clothing_types',r.clothing_type_id)||!one('clothing_sizes',r.clothing_size_id)||!Number.isInteger(r.quantity)||r.quantity<1||r.quantity>1000))return failure('Érvénytelen ruhaigény.');
+      if(table==='comments'&&inputs.some(r=>r.user_id!==session.user.id||!validText(r.content,20000)||!commentParent(r)))return failure('Érvénytelen hozzászólás vagy nincs hozzáférés.');
+      if(['bug_departments','idea_departments'].includes(table)&&inputs.some(r=>!one('departments',r.department_id)||!db[table==='bug_departments'?'bugs':'ideas'].some(x=>x.id===(r.bug_id??r.idea_id)&&ownSubmission(table==='bug_departments'?'bugs':'ideas',x))))return failure('Érvénytelen osztály-hozzárendelés.');
+      found=(Array.isArray(this.values)?this.values:[this.values]).map(r=>({id:id(),created_at:new Date().toISOString(),...r,status:table==='clothing_requests'?'fuggo':'bekuldve'}));
       rows.push(...found);
     }else if(this.op==='update'){found.forEach(r=>Object.assign(r,this.values));}
     else if(this.op==='delete'){removeRows(table,found);}
     if(this.sort){const {key,ascending}=this.sort;found.sort((a,b)=>String(a[key]??'').localeCompare(String(b[key]??''))*(ascending?1:-1));}
-    const data=found.map(r=>enrich(table,r));
+    const data=structuredClone(found.map(r=>enrich(table,r)));
     return this.first?(data[0]?result(data[0]):failure('Nincs ilyen mintarekord.')):result(data);
   }
 }
@@ -199,7 +232,7 @@ function assignments(user_id:string,rs:string[],departments:string[]){
   db.user_roles=db.user_roles.filter(x=>x.user_id!==user_id);
   db.user_roles.push(...[...new Set(['dolgozo',...rs])].map(role=>({user_id,role})));
   db.user_departments=db.user_departments.filter(x=>x.user_id!==user_id);
-  db.user_departments.push(...departments.map(department_id=>({user_id,department_id})));
+  db.user_departments.push(...[...new Set(departments)].map(department_id=>({user_id,department_id})));
 }
 export const supabase:any={
   auth:{
@@ -226,20 +259,30 @@ export const supabase:any={
       emit('SIGNED_IN');return result({session,user:session.user});
     },
     async signOut(){await queue;session=null;loaded=false;emit('SIGNED_OUT');return result(null);},
-    async updateUser(){return failure('A szimulált tesztfiókokhoz nincs valódi jelszó.');}
+    async updateUser({password}:any){
+      let credential:CredentialChange|undefined;
+      return mutate(()=>{
+        if(!session||fixedLogin(session.user.id))return failure('Az alap tesztfiók jelszava védett.');
+        if(!validPassword(password,12))return failure('A jelszó legalább 12 karakter, legfeljebb 72 bájt legyen!');
+        credential={id:session.user.id,password};return result({user:session.user});
+      },()=>credential);
+    }
   },
   from(table:string){return new Query(table);},
   async rpc(name:string,args:any){
     return mutate(() => {
     if(!session)return failure('Nincs demo munkamenet.');
-    if(name==='submit_idea'){
+    if(name==='submit_idea'||name==='submit_bug'){
+      if(!validText(args._title,500)||!validText(args._description,20000)||!validDepartments(args._departments))return failure('Érvénytelen beküldési adatok.');
       const newId=id();
+      if(name==='submit_bug'){db.bugs.push(row(newId,session.user.id,args._title,args._description,'bekuldve'));db.bug_departments.push(...[...new Set<string>(args._departments)].map(department_id=>({bug_id:newId,department_id})));return result(newId);}
       db.ideas.push({...row(newId,args._anonymous?null:session.user.id,args._title,args._description,'bekuldve'),is_anonymous:args._anonymous});
       if(args._anonymous)db.anonymous_owners.push({idea_id:newId,user_id:session.user.id});
-      db.idea_departments.push(...args._departments.map((department_id:string)=>({idea_id:newId,department_id})));
+      db.idea_departments.push(...[...new Set<string>(args._departments)].map(department_id=>({idea_id:newId,department_id})));
       return result(newId);
     }
     if(name==='admin_set_user_assignments'&&admin()){
+      if(!one('profiles',args._user_id)||!validAssignments(args._roles,args._departments))return failure('Érvénytelen szerepkör vagy osztály.');
       if((args._user_id===session.user.id||args._user_id==='demo-admin')&&!args._roles.includes('admin'))return failure('A saját adminisztrátori szerepkör nem távolítható el.');
       assignments(args._user_id,args._roles,args._departments);return result(null);
     }
@@ -253,6 +296,7 @@ export const supabase:any={
     if(name==='create-user'){
       if(!validPassword(body?.password,8))return failure('A jelszó legalább 8 karakter, legfeljebb 72 bájt legyen!');
       if(!validName(body?.username))return failure('Érvénytelen vagy már foglalt felhasználónév.');
+      if(!validAssignments(body.roles??[],body.departments??[]))return failure('Érvénytelen szerepkör vagy osztály.');
       const userId=id();credential={id:userId,password:body.password};db.profiles.push(profile(userId,body.username.trim(),body.username.trim()));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
     }
     if(name==='update-user'){

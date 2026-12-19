@@ -12,7 +12,7 @@ export default function Profile() {
   const { user, userRoles } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [profile, setProfile] = useState<{ username: string; full_name: string | null } | null>(null);
+  const [profile, setProfile] = useState<{ username: string; full_name: string | null; login_fixed?: boolean } | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -101,7 +101,7 @@ export default function Profile() {
 
         <div className="bg-card/50 backdrop-blur border border-border rounded-xl p-6">
           <h3 className="text-xl font-semibold mb-6">Jelszó megváltoztatása</h3>
-          <form onSubmit={handlePasswordChange} className="space-y-4">
+          {import.meta.env.MODE==='demo' && profile.login_fixed ? <p className="text-sm text-muted-foreground">A gyorsbelépési alapfiók jelszava védett.</p> : <form onSubmit={handlePasswordChange} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="newPassword">Új jelszó</Label>
               <Input
@@ -133,7 +133,7 @@ export default function Profile() {
             <Button type="submit" className="w-full">
               Jelszó módosítása
             </Button>
-          </form>
+          </form>}
         </div>
       </div>
     </div>

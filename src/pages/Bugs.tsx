@@ -100,6 +100,10 @@ export default function Bugs() {
     e.preventDefault();
     if (!user) return;
 
+    if(import.meta.env.MODE==='demo'){
+      const {error}=await supabase.rpc('submit_bug' as any,{_title:title,_description:description,_departments:selectedDepartments} as any);
+      if(error){toast.error(error.message);return;}
+    } else {
     const { data: bug, error } = await supabase
       .from('bugs')
       .insert({
@@ -121,9 +125,11 @@ export default function Bugs() {
         department_id: deptId,
       }));
 
-      await supabase.from('bug_departments').insert(deptInserts);
+      const { error: deptError } = await supabase.from('bug_departments').insert(deptInserts);
+      if(deptError){toast.error('A hibabejelentés mentve, de az osztály-hozzárendelés sikertelen: '+deptError.message);return;}
     }
 
+    }
     setTitle('');
     setDescription('');
     setSelectedDepartments([]);

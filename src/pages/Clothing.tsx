@@ -212,7 +212,7 @@ export default function Clothing() {
         clothing_types(name),
         clothing_sizes(name)
       `)
-      .in('status', ['bekuldve', 'folyamatban'])
+      .in('status', ['bekuldve', 'fuggo', 'folyamatban'])
       .order('created_at', { ascending: false });
 
     if (!data || data.length === 0) {
@@ -226,7 +226,7 @@ export default function Clothing() {
       'Méret': req.clothing_sizes?.name ?? 'Ismeretlen',
       'Mennyiség': req.quantity,
       'Megjegyzés': req.notes || '',
-      'Státusz': req.status === 'bekuldve' ? 'Beküldve' : 'Folyamatban',
+      'Státusz': getStatusLabel(req.status || 'fuggo'),
       'Beküldve': new Date(req.created_at).toLocaleDateString('hu-HU'),
     }));
 

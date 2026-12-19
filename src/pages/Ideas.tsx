@@ -453,7 +453,7 @@ export default function Ideas() {
               <p className="text-muted-foreground">{selectedIdea.description}</p>
 
               <div className="flex gap-2 items-center flex-wrap">
-                {(hasRole('osztalyvezeto') || hasRole('admin')) && (
+                {(hasRole('admin') || (hasRole('osztalyvezeto') && selectedIdea.idea_departments.some(d=>userDepartments.includes(d.department_id)))) && (
                   <>
                     {selectedIdea.status === 'archivalva' ? <Label>Visszaállítás státusza:</Label> : <Label>Státusz:</Label>}
                     <Select value={selectedIdea.status} onValueChange={(value) => changeStatus(selectedIdea.id, value)}>

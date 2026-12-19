@@ -148,7 +148,7 @@ export function HelpGuide() {
 
                   <h4 className="font-semibold mt-4">Excel export:</h4>
                   <p className="text-muted-foreground ml-2">
-                    A Munkaruházat oldalon az "Export" gombbal exportálhatja a "Beküldve" és "Folyamatban" státuszú igényléseket Excel táblázatba.
+                    A Munkaruházat oldalon az "Export" gombbal exportálhatja a "Beküldve", "Függő" és "Folyamatban" státuszú igényléseket Excel táblázatba.
                   </p>
                 </div>
               </TabsContent>
@@ -162,7 +162,7 @@ export function HelpGuide() {
                   
                   <h4 className="font-semibold mt-4">Jogosultságok:</h4>
                   <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-2">
-                    <li>Minden modul teljes körű kezelése</li>
+                    <li>Minden modul kezelése; mások beküldése csak archiválható</li>
                     <li>Felhasználók létrehozása, szerkesztése, törlése</li>
                     <li>Szerepkörök kiosztása</li>
                     <li>Jelszavak módosítása</li>
