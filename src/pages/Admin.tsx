@@ -171,14 +171,22 @@ export default function Admin() {
         userId: editingUser.id
       };
       
-      if (editUsername !== editingUser.username) {
-        updatePayload.username = editUsername;
+      if (editUsername.trim() !== editingUser.username) {
+        updatePayload.username = editUsername.trim();
       }
       
       if (editPassword) {
         updatePayload.password = editPassword;
       }
 
+      if (import.meta.env.MODE === 'demo') {
+        // Commit identity, password, roles and departments as one versioned demo save.
+        const { data, error } = await supabase.functions.invoke('update-user', {
+          body: {...updatePayload, roles: editRoles, departments: editUserDepts}
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+      } else {
       if (updatePayload.username || updatePayload.password) {
         const { data, error } = await supabase.functions.invoke('update-user', {
           body: updatePayload
@@ -196,6 +204,7 @@ export default function Admin() {
       });
       if (assignmentError) throw assignmentError;
 
+      }
       setEditDialogOpen(false);
       setEditingUser(null);
       setEditPassword('');
@@ -800,13 +809,14 @@ export default function Admin() {
 
       {/* Edit User Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Felhasználó szerkesztése</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Felhasználónév</Label>
+              {import.meta.env.MODE === 'demo' && editingUser?.login_fixed && <p className="text-sm text-muted-foreground">A két gyorsbelépési alapfiók neve és jelszava védett. A többi fiók szerkeszthető.</p>}
               <Input
                 value={editUsername}
                 disabled={import.meta.env.MODE === 'demo' && editingUser?.login_fixed}

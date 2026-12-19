@@ -90,7 +90,9 @@ const failure = (message:string) => ({data:null,error:{message}});
 const emit = (event:string) => listeners.forEach(fn=>fn(event,session));
 const id = () => crypto.randomUUID();
 const normalizeLogin=(value:any)=>typeof value==='string'?value.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase():'';
-const fixedLogin=(id:string)=>['demo-admin','demo-worker'].includes(id)||catalog.some(a=>a.id===id);
+const fixedLogin=(id:string)=>['demo-admin','demo-worker'].includes(id);
+const catalogLogin=(id:string)=>catalog.some(a=>a.id===id);
+const hasLogin=(id:string)=>fixedLogin(id)||catalogLogin(id)||loginReady.has(id);
 const validName=(value:any,except?:string)=>{
   const key=normalizeLogin(value);
   return Boolean(key&&key.length<=50&&!db.profiles.some(p=>p.id!==except&&normalizeLogin(p.username)===key)&&!catalog.some(a=>a.id!==except&&normalizeLogin(a.username)===key));
@@ -117,7 +119,7 @@ function visible(table:string,r:any){
 function enrich(table:string,r:any){
   const copy={...r};
   if(table==='profiles'){
-    copy.login_ready=fixedLogin(r.id)||loginReady.has(r.id);
+    copy.login_ready=hasLogin(r.id);
     copy.login_fixed=fixedLogin(r.id);
     copy.user_roles=db.user_roles.filter(x=>x.user_id===r.id);
     copy.user_departments=db.user_departments.filter(x=>x.user_id===r.id);
@@ -238,7 +240,7 @@ export const supabase:any={
       return result(newId);
     }
     if(name==='admin_set_user_assignments'&&admin()){
-      if(args._user_id===session.user.id&&!args._roles.includes('admin'))return failure('A saját adminisztrátori szerepkör nem távolítható el.');
+      if((args._user_id===session.user.id||args._user_id==='demo-admin')&&!args._roles.includes('admin'))return failure('A saját adminisztrátori szerepkör nem távolítható el.');
       assignments(args._user_id,args._roles,args._departments);return result(null);
     }
     return failure('A demo művelet nem engedélyezett.');
@@ -258,9 +260,15 @@ export const supabase:any={
       if((body.username!==undefined||body.password!==undefined)&&fixedLogin(body.userId))return failure('A beépített tesztfiók neve és jelszava nem módosítható.');
       if(body.username!==undefined&&!validName(body.username,body.userId))return failure('Érvénytelen vagy már foglalt felhasználónév.');
       if(body.password!==undefined){
-        const min=loginReady.has(body.userId)?12:8;
+        const min=hasLogin(body.userId)?12:8;
         if(!validPassword(body.password,min))return failure('A jelszó legalább '+min+' karakter, legfeljebb 72 bájt legyen!');
         credential={id:body.userId,password:body.password};
+      }
+      if(body.roles!==undefined||body.departments!==undefined){
+        const allowedRoles=['igazgato','osztalyvezeto','dolgozo','admin','karbantartas','munkaruha'];
+        if(!Array.isArray(body.roles)||body.roles.some((r:any)=>!allowedRoles.includes(r))||!Array.isArray(body.departments)||body.departments.some((d:any)=>!db.departments.some(x=>x.id===d)))return failure('Érvénytelen szerepkör vagy osztály.');
+        if((body.userId===session.user.id||body.userId==='demo-admin')&&!body.roles.includes('admin'))return failure('Az alap vagy a saját adminisztrátori szerepkör nem távolítható el.');
+        assignments(body.userId,body.roles,[...new Set<string>(body.departments)]);
       }
       if(body.username!==undefined)p.username=body.username.trim();return result({success:true});
     }
