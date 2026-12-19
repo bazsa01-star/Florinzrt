@@ -27,6 +27,7 @@ const db: Record<string, any[]> = {
 };
 const seed = structuredClone(db);
 let catalog: {id:string,username:string}[] = [];
+let loginReady = new Set<string>();
 let revision = 0;
 let loaded = false;
 let queue: Promise<unknown> = Promise.resolve();
@@ -45,10 +46,12 @@ async function loadState() {
     if (!db.profiles.some(p=>p.id === account.id)) db.profiles.push(profile(account.id,account.username,account.username));
     if (!db.user_roles.some(r=>r.user_id === account.id)) db.user_roles.push({user_id:account.id,role:'dolgozo'});
   }
+  loginReady = new Set(Array.isArray(data.loginReady)?data.loginReady:[]);
   revision = data.revision;
   loaded = true;
 }
-async function mutate(action: () => any) {
+type CredentialChange = {id:string,password:string};
+async function mutate(action: () => any, credentialChange:()=>CredentialChange|undefined=()=>undefined) {
   const job = queue.then(async () => {
     if (!loaded || !session) return failure('A mentéshez előbb válassz tesztfiókot.');
     const before = structuredClone(db);
@@ -58,16 +61,17 @@ async function mutate(action: () => any) {
       const response = await fetch('/api/demo-state', {
         method: 'PUT', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision, state: db }),
+        body: JSON.stringify({ revision, state: db, credentialChange:credentialChange() }),
       });
       if (response.status === 409) {
         replaceState(before);
         await loadState();
         return failure('A tesztadatok egy másik ablakban változtak. Frissült az adatállapot; ismételd meg a műveletet.');
       }
-      if (!response.ok) throw new Error('A tesztadatok mentése sikertelen.');
+      if (!response.ok) {const error=await response.json().catch(()=>null);throw new Error(error?.error||'A tesztadatok mentése sikertelen.');}
       const saved = await response.json();
       revision = saved.revision;
+      if(Array.isArray(saved.loginReady))loginReady=new Set(saved.loginReady);
       return value;
     } catch (error) {
       replaceState(before);
@@ -85,6 +89,13 @@ const result = (data:any) => ({data,error:null});
 const failure = (message:string) => ({data:null,error:{message}});
 const emit = (event:string) => listeners.forEach(fn=>fn(event,session));
 const id = () => crypto.randomUUID();
+const normalizeLogin=(value:any)=>typeof value==='string'?value.trim().normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase():'';
+const fixedLogin=(id:string)=>['demo-admin','demo-worker'].includes(id)||catalog.some(a=>a.id===id);
+const validName=(value:any,except?:string)=>{
+  const key=normalizeLogin(value);
+  return Boolean(key&&key.length<=50&&!db.profiles.some(p=>p.id!==except&&normalizeLogin(p.username)===key)&&!catalog.some(a=>a.id!==except&&normalizeLogin(a.username)===key));
+};
+const validPassword=(value:any,min:number)=>typeof value==='string'&&Array.from(value).length>=min&&new TextEncoder().encode(value).length<=72;
 const one = (table:string,key:string) => db[table]?.find(r=>r.id===key)??null;
 const ownSubmission = (table:string,r:any) => Boolean(session && (r.user_id === session.user.id ||
   (table==='ideas' && db.anonymous_owners.some(x=>x.idea_id===r.id&&x.user_id===session.user.id))));
@@ -106,6 +117,8 @@ function visible(table:string,r:any){
 function enrich(table:string,r:any){
   const copy={...r};
   if(table==='profiles'){
+    copy.login_ready=fixedLogin(r.id)||loginReady.has(r.id);
+    copy.login_fixed=fixedLogin(r.id);
     copy.user_roles=db.user_roles.filter(x=>x.user_id===r.id);
     copy.user_departments=db.user_departments.filter(x=>x.user_id===r.id);
   }
@@ -232,16 +245,24 @@ export const supabase:any={
     });
   },
   functions:{async invoke(name:string,{body}:any){
+    let credential:CredentialChange|undefined;
     return mutate(() => {
     if(!admin())return failure('Csak demo adminisztrátor.');
     if(name==='create-user'){
-      if(typeof body?.password!=='string'||Array.from(body.password).length<8||new TextEncoder().encode(body.password).length>72)return failure('A jelszó legalább 8 karakter, legfeljebb 72 bájt legyen!');
-      const userId=id();db.profiles.push(profile(userId,body.username,body.username));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
+      if(!validPassword(body?.password,8))return failure('A jelszó legalább 8 karakter, legfeljebb 72 bájt legyen!');
+      if(!validName(body?.username))return failure('Érvénytelen vagy már foglalt felhasználónév.');
+      const userId=id();credential={id:userId,password:body.password};db.profiles.push(profile(userId,body.username.trim(),body.username.trim()));assignments(userId,body.roles??[],body.departments??[]);return result({success:true});
     }
     if(name==='update-user'){
       const p=one('profiles',body.userId);if(!p)return failure('Ismeretlen mintafiók.');
-      if(body.username&&catalog.some(a=>a.id===body.userId))return failure('A beépített tesztfiók felhasználóneve nem módosítható.');
-      if(body.username)p.username=body.username;return result({success:true});
+      if((body.username!==undefined||body.password!==undefined)&&fixedLogin(body.userId))return failure('A beépített tesztfiók neve és jelszava nem módosítható.');
+      if(body.username!==undefined&&!validName(body.username,body.userId))return failure('Érvénytelen vagy már foglalt felhasználónév.');
+      if(body.password!==undefined){
+        const min=loginReady.has(body.userId)?12:8;
+        if(!validPassword(body.password,min))return failure('A jelszó legalább '+min+' karakter, legfeljebb 72 bájt legyen!');
+        credential={id:body.userId,password:body.password};
+      }
+      if(body.username!==undefined)p.username=body.username.trim();return result({success:true});
     }
     if(name==='delete-user'){
       if(body.userId===session.user.id||['demo-admin','demo-worker'].includes(body.userId))return failure('A saját vagy a két alap tesztfiók nem törölhető.');
@@ -252,6 +273,6 @@ export const supabase:any={
       db.profiles=db.profiles.filter(x=>x.id!==body.userId);db.user_roles=db.user_roles.filter(x=>x.user_id!==body.userId);db.user_departments=db.user_departments.filter(x=>x.user_id!==body.userId);return result({success:true});
     }
     return failure('Nem elérhető tesztművelet.');
-    });
+    },()=>credential);
   }}
 };

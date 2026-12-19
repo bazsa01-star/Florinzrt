@@ -17,6 +17,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import * as XLSX from 'xlsx';
 
 interface Profile {
+  login_ready?: boolean;
+  login_fixed?: boolean;
   id: string;
   username: string;
   full_name: string | null;
@@ -156,8 +158,9 @@ export default function Admin() {
 
   const handleEditUser = async () => {
     if (!editingUser) return;
-    if (editPassword && (Array.from(editPassword).length < 12 || new TextEncoder().encode(editPassword).length > 72)) {
-      toast.error('A jelszó 12–72 karakter hosszú legyen!');
+    const min = import.meta.env.MODE === 'demo' && editingUser.login_ready === false ? 8 : 12;
+    if (editPassword && (Array.from(editPassword).length < min || new TextEncoder().encode(editPassword).length > 72)) {
+      toast.error('A jelszó legalább ' + min + ' karakter, legfeljebb 72 bájt legyen!');
       return;
     }
     setLoading(true);
@@ -806,14 +809,17 @@ export default function Admin() {
               <Label>Felhasználónév</Label>
               <Input
                 value={editUsername}
+                disabled={import.meta.env.MODE === 'demo' && editingUser?.login_fixed}
                 onChange={(e) => setEditUsername(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label>Új jelszó (hagyd üresen, ha nem akarod módosítani)</Label>
+              {import.meta.env.MODE === 'demo' && editingUser?.login_ready === false && <p className="text-sm text-amber-600">Ehhez a korábban létrehozott fiókhoz még nincs mentett jelszó. Adj meg legalább 8 karaktert a belépés aktiválásához.</p>}
               <Input
                 type="password"
                 value={editPassword}
+                disabled={import.meta.env.MODE === 'demo' && editingUser?.login_fixed}
                 onChange={(e) => setEditPassword(e.target.value)}
                 placeholder="Új jelszó..."
               />
