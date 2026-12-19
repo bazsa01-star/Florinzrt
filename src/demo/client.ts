@@ -24,6 +24,7 @@ const db: Record<string, any[]> = {
   comments:[{id:'m1',user_id:'demo-admin',idea_id:'i1',content:'Köszönjük a mintaötletet!',created_at:date}],
 };
 const seed = structuredClone(db);
+let catalog: {id:string,username:string}[] = [];
 let revision = 0;
 let loaded = false;
 let queue: Promise<unknown> = Promise.resolve();
@@ -36,6 +37,11 @@ async function loadState() {
   const data = await response.json();
   if (!Number.isSafeInteger(data.revision)) throw new Error('Érvénytelen tesztadat-válasz.');
   replaceState(data.state ?? seed);
+  catalog = Array.isArray(data.accounts) ? data.accounts : [];
+  for (const account of catalog) {
+    if (!db.profiles.some(p=>p.id === account.id)) db.profiles.push(profile(account.id,account.username,account.username));
+    if (!db.user_roles.some(r=>r.user_id === account.id)) db.user_roles.push({user_id:account.id,role:'dolgozo'});
+  }
   revision = data.revision;
   loaded = true;
 }
@@ -141,10 +147,17 @@ export const supabase:any={
   auth:{
     async getSession(){return result({session});},
     onAuthStateChange(fn:any){listeners.add(fn);return {data:{subscription:{unsubscribe:()=>listeners.delete(fn)}}};},
-    async signInWithPassword({email}:any){
-      const who=email==='demo-admin@demo.invalid'?'demo-admin':email==='demo-worker@demo.invalid'?'demo-worker':null;
-      if(!who)return failure('Válassz tesztfelhasználót.');
+    async signInWithPassword({email,password}:any){
+      let who=email==='demo-admin@demo.invalid'?'demo-admin':email==='demo-worker@demo.invalid'?'demo-worker':null;
       try {
+        if (!who) {
+          const response = await fetch('/api/demo-login', {
+            method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({username:email,password}),
+          });
+          if (!response.ok) return failure(response.status===401 ? 'Hibás tesztfelhasználónév vagy jelszó.' : 'A tesztbelépés nem érhető el.');
+          who = (await response.json()).id;
+        }
         await queue;
         await loadState();
       } catch(error) {
@@ -181,10 +194,11 @@ export const supabase:any={
     }
     if(name==='update-user'){
       const p=one('profiles',body.userId);if(!p)return failure('Ismeretlen mintafiók.');
+      if(body.username&&catalog.some(a=>a.id===body.userId))return failure('A beépített tesztfiók felhasználóneve nem módosítható.');
       if(body.username)p.username=body.username;return result({success:true});
     }
     if(name==='delete-user'){
-      if(['demo-admin','demo-worker'].includes(body.userId))return failure('A két beépített tesztfiók nem törölhető.');
+      if(['demo-admin','demo-worker'].includes(body.userId)||catalog.some(a=>a.id===body.userId))return failure('A beépített tesztfiók nem törölhető.');
       db.profiles=db.profiles.filter(x=>x.id!==body.userId);db.user_roles=db.user_roles.filter(x=>x.user_id!==body.userId);db.user_departments=db.user_departments.filter(x=>x.user_id!==body.userId);return result({success:true});
     }
     return failure('Nem elérhető tesztművelet.');

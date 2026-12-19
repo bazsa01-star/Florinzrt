@@ -27,14 +27,31 @@ export default function Login() {
       if (error) toast.error(error.message);
       else navigate('/');
     };
+    const enterNamed = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setLoading(true);
+      try {
+        const { error } = await supabase.auth.signInWithPassword({email:username,password});
+        if(error) toast.error(error.message);
+        else navigate('/');
+      } finally {setLoading(false);}
+    };
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
         <Card className="w-full max-w-md shadow-2xl">
           <CardHeader>
             <CardTitle className="text-3xl font-bold text-primary">Florin Rendszer</CardTitle>
-            <CardDescription>Elkülönített tesztfelület – csak szimulált adatok, nincs valódi bejelentkezés.</CardDescription>
+            <CardDescription>Elkülönített tesztfelület – fiktív felhasználók és szimulált szerepkörök.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            <form onSubmit={enterNamed} className="space-y-3">
+              <Label htmlFor="demo-username">Tesztfelhasználónév</Label>
+              <Input id="demo-username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="István" required disabled={loading} autoComplete="off" />
+              <Label htmlFor="demo-password">Tesztjelszó</Label>
+              <Input id="demo-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="123" required disabled={loading} autoComplete="off" />
+              <Button type="submit" className="w-full" disabled={loading}>{loading?'Belépés…':'Belépés tesztfiókkal'}</Button>
+            </form>
+            <div className="border-t my-3" />
             <Button className="w-full" onClick={() => enter('admin')}>Belépés tesztadminisztrátorként</Button>
             <Button className="w-full" variant="outline" onClick={() => enter('worker')}>Belépés tesztdolgozóként</Button>
             <p className="text-sm text-muted-foreground">A tesztadatok a privát Site adatbázisában mentődnek. Ne adj meg valódi céges adatot vagy jelszót.</p>
